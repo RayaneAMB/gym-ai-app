@@ -1,21 +1,18 @@
 {
-  // This project is ESM ("type": "module") and must stay that way: Prisma 7's
-  // `prisma-client` generator emits `import.meta.url`, which throws at runtime
-  // under CommonJS. That is why relative imports carry explicit .js extensions.
+  // ESM throughout ("type": "module"), which is why relative imports carry
+  // explicit .js extensions.
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2023",
     "module": "NodeNext",
-    "lib": ["ES2022"],
+    "lib": ["ES2023"],
     "moduleResolution": "NodeNext",
     "rootDir": "./src",
     "outDir": "./dist",
     "strict": true,
-    "noUncheckedIndexedAccess": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "allowSyntheticDefaultImports": true,
     "sourceMap": true,
     "types": ["node"]
   },

@@ -7,20 +7,29 @@
     "dev": "vite",
     "dev:api": "cross-env PORT=3001 npm --prefix server run dev",
     "dev:all": "concurrently -n web,api -c cyan,magenta \"npm run dev\" \"npm run dev:api\"",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm --prefix server run build",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit && npm --prefix server run typecheck",
-    "check": "npm run lint && npm run typecheck",
-    "setup": "npm install && npm --prefix server install && npm --prefix server run db:generate"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "setup": "npm install && npm --prefix server install",
+    "test": "npm --prefix server test",
+    "db:start": "docker compose up -d --wait && npm --prefix server run db:migrate",
+    "db:stop": "docker compose stop",
+    "db:reset": "docker compose down -v && npm run db:start",
+    "db:migrate": "npm --prefix server run db:migrate"
   },
   "dependencies": {
-    "@neondatabase/neon-js": "^0.4.0-beta",
+    "@fontsource-variable/archivo": "^5.3.0",
     "@tailwindcss/vite": "^4.2.4",
+    "better-auth": "^1.7.29",
     "framer-motion": "^12.38.0",
+    "i18next": "^27.2.10",
+    "i18next-browser-languagedetector": "^8.3.1",
     "lucide-react": "^1.14.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
+    "react-i18next": "^18.0.3",
     "react-router-dom": "^7.14.2"
   },
   "devDependencies": {

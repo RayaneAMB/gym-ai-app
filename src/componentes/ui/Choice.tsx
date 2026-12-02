@@ -1,6 +1,8 @@
 import { useId, type ReactNode } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { Option } from "../../lib/labels";
 import { SPRING } from "../../lib/motion";
@@ -61,7 +63,7 @@ export function OptionCards<T extends string>({
                 ${
                   active
                     ? "border-transparent bg-[var(--color-accent-soft)]"
-                    : "border-[var(--color-line)] bg-white/[0.025] hover:border-[var(--color-line-strong)] hover:bg-white/[0.05]"
+                    : "border-[var(--color-line)] bg-[rgb(var(--overlay)/0.025)] hover:border-[var(--color-line-strong)] hover:bg-[rgb(var(--overlay)/0.05)]"
                 }`}
             >
               {active && (
@@ -77,7 +79,7 @@ export function OptionCards<T extends string>({
                   className={`relative w-9 h-9 shrink-0 rounded-[9px] flex items-center justify-center transition-colors duration-200 ${
                     active
                       ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
-                      : "bg-white/[0.04] text-[var(--color-ink-subtle)]"
+                      : "bg-[rgb(var(--overlay)/0.04)] text-[var(--color-ink-subtle)]"
                   }`}
                 >
                   <Icon className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden="true" />
@@ -186,11 +188,12 @@ export function TextArea({
   placeholder?: string;
   rows?: number;
 }) {
+  const { t } = useTranslation();
   return (
     <div>
       <FieldLabel htmlFor={id}>
         {label}
-        {optional && <span className="text-[var(--color-ink-faint)] font-normal"> (facultatif)</span>}
+        {optional && <span className="text-[var(--color-ink-faint)] font-normal"> {t("common.optional")}</span>}
       </FieldLabel>
       <textarea
         id={id}
@@ -203,5 +206,79 @@ export function TextArea({
       />
       {hint && <p className="mt-2 text-[12.5px] text-[var(--color-ink-faint)]">{hint}</p>}
     </div>
+  );
+}
+
+/**
+ * Explicit consent for injury notes, which are health data (GDPR art. 9).
+ * It appears as soon as something is typed, is never pre-checked, and the
+ * notes cannot be saved without it.
+ */
+export function HealthConsent({
+  show,
+  checked,
+  onChange,
+  error,
+}: {
+  show: boolean;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  error?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <AnimatePresence initial={false}>
+      {show && (
+        <motion.label
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          className="block overflow-hidden"
+        >
+          <span
+            className={`mt-3 flex items-start gap-3 rounded-[12px] border p-3.5 transition-colors ${
+              error
+                ? "border-[var(--color-danger)]/50 bg-[var(--color-danger)]/[0.06]"
+                : "border-[var(--color-line)] bg-[rgb(var(--overlay)/0.02)]"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => onChange(e.target.checked)}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition-all duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-accent)] ${
+                checked
+                  ? "bg-[var(--color-accent)] border-transparent scale-100"
+                  : "border-[var(--color-line-strong)] scale-95"
+              }`}
+            >
+              <motion.span initial={false} animate={{ scale: checked ? 1 : 0 }} transition={SPRING}>
+                <Check className="w-3.5 h-3.5 text-[var(--color-accent-ink)]" strokeWidth={3.5} />
+              </motion.span>
+            </span>
+            <span className="text-[13px] leading-relaxed text-[var(--color-ink-muted)]">
+              {t("consent.text")}{" "}
+              <Link
+                to="/confidentialite"
+                target="_blank"
+                className="underline underline-offset-2 hover:text-[var(--color-accent-fg)]"
+              >
+                {t("consent.more")}
+              </Link>
+            </span>
+          </span>
+          {error && (
+            <span className="block pt-2 text-[13px] text-[var(--color-danger)]">
+              {t("consent.error")}
+            </span>
+          )}
+        </motion.label>
+      )}
+    </AnimatePresence>
   );
 }

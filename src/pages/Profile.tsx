@@ -1,18 +1,32 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Navigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, Info, SlidersHorizontal, TrendingUp, X } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarDays,
+  Info,
+  LayoutGrid,
+  Repeat,
+  SlidersHorizontal,
+  Target,
+  TrendingUp,
+  X,
+} from "lucide-react";
 
+import { SafeNavigate } from "../componentes/layout/SafeNavigate";
 import { useAuth } from "../hooks/useAuth";
 import type { DaySchedule, Exercise, TrainingProfile } from "../types";
 import { DEFAULT_PROFILE } from "../lib/labels";
 import { DURATION, EASE_OUT, SPRING, rise, slide, stagger } from "../lib/motion";
-import { GeneratingScreen, LoadingScreen, Spinner } from "../componentes/ui/LoadingScreen";
+import { LoadingScreen, Spinner } from "../componentes/ui/LoadingScreen";
 import { Button } from "../componentes/ui/Button";
 import RecalibrateDrawer from "../componentes/plan/RecalibrateDrawer";
+import { useTranslation } from "react-i18next";
+
+import { dateLocale } from "../i18n";
+import { errorMessage } from "../lib/errors";
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString("fr-FR", {
+  return new Date(value).toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -34,11 +48,12 @@ function leadingNumber(value: string) {
 // ── Exercise row ─────────────────────────────────────────────────────────────
 
 function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number }) {
+  const { t } = useTranslation();
   const color = rpeColor(exercise.rpe);
   return (
     <motion.li
       variants={rise}
-      className="grid grid-cols-[2rem_1fr] sm:grid-cols-[2.5rem_1fr_auto] gap-x-3 sm:gap-x-6 gap-y-3 py-5 border-b border-[var(--color-line)] last:border-0"
+      className="group relative grid grid-cols-[2rem_1fr] sm:grid-cols-[2.5rem_1fr_auto] gap-x-3 sm:gap-x-6 gap-y-3 py-5 -mx-5 px-5 sm:-mx-7 sm:px-7 border-b border-[var(--color-line)] last:border-0 transition-colors duration-200 hover:bg-[rgb(var(--overlay)/0.025)] before:absolute before:left-0 before:top-3 before:bottom-3 before:w-[3px] before:rounded-full before:bg-[var(--color-accent)] before:scale-y-0 before:transition-transform before:duration-300 hover:before:scale-y-100"
     >
       <span className="pt-0.5 text-[13px] font-semibold tabular text-[var(--color-ink-faint)]">
         {String(index + 1).padStart(2, "0")}
@@ -55,32 +70,32 @@ function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number })
         )}
         {exercise.alternatives?.length ? (
           <p className="mt-2 text-[12.5px] text-[var(--color-ink-faint)] leading-relaxed">
-            Alternatives : {exercise.alternatives.join(", ")}
+            {t("profile.alternatives", { list: exercise.alternatives.join(", ") })}
           </p>
         ) : null}
       </div>
 
       <dl className="col-start-2 sm:col-start-3 grid grid-cols-[3rem_3.75rem_4.5rem_3.5rem] gap-x-3 sm:pt-0.5">
         <div>
-          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">Séries</dt>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">{t("profile.sets")}</dt>
           <dd className="text-[15px] font-semibold tabular text-[var(--color-ink)]">
             {exercise.sets}
           </dd>
         </div>
         <div>
-          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">Reps</dt>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">{t("profile.reps")}</dt>
           <dd className="text-[15px] font-semibold tabular text-[var(--color-ink)]">
             {exercise.reps}
           </dd>
         </div>
         <div>
-          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">Repos</dt>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">{t("profile.rest")}</dt>
           <dd className="text-[15px] font-semibold tabular text-[var(--color-ink-muted)] whitespace-nowrap">
             {exercise.rest}
           </dd>
         </div>
         <div>
-          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">RPE</dt>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">{t("profile.rpe")}</dt>
           <dd className="flex items-center gap-2">
             <span className="text-[15px] font-semibold tabular" style={{ color }}>
               {exercise.rpe}
@@ -115,6 +130,7 @@ function DayTabs({
   active: number;
   onSelect: (index: number) => void;
 }) {
+  const { t } = useTranslation();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -129,7 +145,7 @@ function DayTabs({
   return (
     <div
       role="tablist"
-      aria-label="Séances de la semaine"
+      aria-label={t("profile.tabsAria")}
       onKeyDown={onKeyDown}
       className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-5 px-5 sm:mx-0 sm:px-0 pb-1"
     >
@@ -148,7 +164,7 @@ function DayTabs({
             tabIndex={isActive ? 0 : -1}
             onClick={() => onSelect(i)}
             className={`relative shrink-0 min-w-[9.5rem] max-w-[14rem] text-left px-4 py-3 rounded-[12px] transition-colors duration-200 ${
-              isActive ? "" : "hover:bg-white/[0.03]"
+              isActive ? "" : "hover:bg-[rgb(var(--overlay)/0.03)]"
             }`}
           >
             {isActive && (
@@ -165,7 +181,7 @@ function DayTabs({
                   isActive ? "bg-[var(--color-accent)]" : "bg-[var(--color-line-strong)]"
                 }`}
               />
-              Séance {i + 1}
+              {t("profile.sessionN", { n: i + 1 })}
             </span>
             <span
               className={`relative block mt-1 text-[15px] font-semibold truncate transition-colors ${
@@ -187,36 +203,35 @@ function DayTabs({
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function Profile() {
-  const {
-    plan,
-    profile,
-    isDataLoading,
-    isGenerating,
-    error,
-    clearError,
-    saveProfile,
-    generatePlan,
-  } = useAuth();
+  const { t } = useTranslation();
+  const { plan, profile, isDataLoading, error, clearError, saveProfile, generatePlan } = useAuth();
 
   const [showDrawer, setShowDrawer] = useState(false);
   const [[activeDay, direction], setDayState] = useState<[number, number]>([0, 1]);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // The plan arrives after the session does. Redirecting on `!plan` before the
   // fetch settled is what used to bounce returning athletes into onboarding.
-  if (isDataLoading && !plan) return <LoadingScreen message="Chargement de votre programme…" />;
-  if (isGenerating) return <GeneratingScreen title="Mise à jour de votre programme" />;
-  if (!plan) return <Navigate to="/onboarding" replace />;
+  if (isDataLoading && !plan) return <LoadingScreen message={t("profile.loading")} />;
+  if (!plan) return <SafeNavigate to="/onboarding" replace />;
 
   async function handleRecalibrate(next: TrainingProfile) {
     setShowDrawer(false);
+    setSaveError(null);
     try {
       await saveProfile(next);
-      await generatePlan();
-      setDayState([0, 1]);
-    } catch {
-      // `error` from the context drives the banner below.
+    } catch (err) {
+      setSaveError(errorMessage(err, "SAVE_FAILED"));
+      return;
     }
+    if (await generatePlan()) setDayState([0, 1]);
   }
+
+  const bannerError = saveError ?? error;
+  const dismissBanner = () => {
+    setSaveError(null);
+    clearError();
+  };
 
   function selectDay(index: number) {
     if (index === activeDay) return;
@@ -229,10 +244,10 @@ export default function Profile() {
   const totalSets = day ? day.exercises.reduce((sum, e) => sum + leadingNumber(e.sets), 0) : 0;
 
   const summary = [
-    { label: "Objectif", value: overview.goal },
-    { label: "Fréquence", value: overview.frequency },
-    { label: "Organisation", value: overview.split },
-    { label: "Séances", value: `${weeklySchedule.length} par semaine` },
+    { label: t("profile.summary.goal"), value: overview.goal, icon: Target },
+    { label: t("profile.summary.frequency"), value: overview.frequency, icon: CalendarDays },
+    { label: t("profile.summary.split"), value: overview.split, icon: LayoutGrid },
+    { label: t("profile.summary.sessions"), value: t("profile.summary.sessionsValue", { count: weeklySchedule.length }), icon: Repeat },
   ];
 
   return (
@@ -254,19 +269,27 @@ export default function Profile() {
           className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10"
         >
           <div>
-            <p className="text-[13px] text-[var(--color-ink-subtle)] mb-3 tabular">
-              Version {plan.version}, créée le {formatDate(plan.created_at)}
+            <p className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-ink-subtle)] mb-3 tabular">
+              {t("profile.version", { version: plan.version, date: formatDate(plan.created_at) })}
+              {plan.model === "demo" && (
+                <span
+                  title={t("profile.demoTitle")}
+                  className="h-6 px-2.5 inline-flex items-center rounded-full border border-[var(--color-line-strong)] text-[12px] text-[var(--color-ink-muted)]"
+                >
+                  {t("profile.demoBadge")}
+                </span>
+              )}
             </p>
-            <h1 className="type-display text-[clamp(2.5rem,6vw,4.25rem)]">Votre programme</h1>
+            <h1 className="type-display text-[clamp(2.5rem,6vw,4.25rem)]">{t("profile.title")}</h1>
           </div>
           <Button variant="secondary" onClick={() => setShowDrawer(true)} className="self-start sm:self-auto">
             <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            Ajuster le programme
+            {t("profile.adjust")}
           </Button>
         </motion.header>
 
         <AnimatePresence>
-          {error && (
+          {bannerError && (
             <motion.div
               role="alert"
               initial={{ opacity: 0, height: 0 }}
@@ -277,11 +300,11 @@ export default function Profile() {
             >
               <div className="mb-8 flex items-start gap-3 px-4 py-3 rounded-[12px] bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/25 text-[var(--color-danger)] text-[14px]">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="flex-1">{error}</span>
+                <span className="flex-1">{bannerError}</span>
                 <button
-                  onClick={clearError}
-                  aria-label="Masquer le message"
-                  className="-m-1 p-1 rounded-md hover:bg-white/5"
+                  onClick={dismissBanner}
+                  aria-label={t("profile.dismiss")}
+                  className="-m-1 p-1 rounded-md hover:bg-[rgb(var(--overlay)/0.05)]"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -296,15 +319,26 @@ export default function Profile() {
           className="grid grid-cols-2 lg:grid-cols-4 rounded-[var(--radius-panel)] border border-[var(--color-line)] bg-[var(--color-surface)] mb-6 overflow-hidden"
         >
           {summary.map((item, i) => (
-            <div
+            <motion.div
               key={item.label}
-              className={`px-5 py-4 border-[var(--color-line)] ${i % 2 === 1 ? "border-l" : ""} ${
+              whileHover={{ y: -2 }}
+              className={`group flex items-start gap-3 px-5 py-4 transition-colors hover:bg-[rgb(var(--overlay)/0.03)] border-[var(--color-line)] ${i % 2 === 1 ? "border-l" : ""} ${
                 i >= 2 ? "border-t lg:border-t-0" : ""
               } ${i === 2 ? "lg:border-l" : ""}`}
             >
-              <dt className="text-[12.5px] text-[var(--color-ink-subtle)] mb-1">{item.label}</dt>
-              <dd className="text-[15px] font-semibold leading-snug line-clamp-2">{item.value}</dd>
-            </div>
+              <motion.span
+                initial={{ scale: 0, rotate: -45 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.25 + i * 0.07 }}
+                className="mt-0.5 w-8 h-8 shrink-0 rounded-[10px] bg-[var(--color-accent-soft)] flex items-center justify-center transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-110"
+              >
+                <item.icon className="w-4 h-4 text-[var(--color-accent-fg)]" aria-hidden="true" />
+              </motion.span>
+              <div className="min-w-0">
+                <dt className="text-[12.5px] text-[var(--color-ink-subtle)] mb-1">{item.label}</dt>
+                <dd className="text-[15px] font-semibold leading-snug line-clamp-2">{item.value}</dd>
+              </div>
+            </motion.div>
           ))}
         </motion.dl>
 
@@ -313,7 +347,7 @@ export default function Profile() {
             variants={rise}
             className="flex gap-3 px-5 py-4 mb-14 rounded-[var(--radius-panel)] bg-[var(--color-accent-soft)] border border-[var(--color-accent)]/15"
           >
-            <Info className="w-4 h-4 mt-1 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+            <Info className="w-4 h-4 mt-1 shrink-0 text-[var(--color-accent-fg)]" aria-hidden="true" />
             <p className="text-[14.5px] text-[var(--color-ink-muted)] leading-relaxed">
               {overview.notes}
             </p>
@@ -327,10 +361,10 @@ export default function Profile() {
               id="week-title"
               className="text-[22px] font-[800] tracking-[-0.02em] [font-stretch:112%]"
             >
-              Votre semaine
+              {t("profile.week")}
             </h2>
             <p className="hidden sm:block text-[13px] text-[var(--color-ink-faint)]">
-              Utilisez les flèches ← → pour changer de séance
+              {t("profile.arrowsHint")}
             </p>
           </div>
 
@@ -360,8 +394,8 @@ export default function Profile() {
                       <p className="mt-1 text-[14px] text-[var(--color-ink-subtle)]">{day.focus}</p>
                     </div>
                     <p className="text-[13px] text-[var(--color-ink-faint)] tabular">
-                      {day.exercises.length} exercice{day.exercises.length > 1 ? "s" : ""}
-                      {totalSets > 0 && `, environ ${totalSets} séries`}
+                      {t("profile.exercises", { count: day.exercises.length })}
+                      {totalSets > 0 && t("profile.approxSets", { count: totalSets })}
                     </p>
                   </div>
 
@@ -391,8 +425,8 @@ export default function Profile() {
               id="progression-title"
               className="flex items-center gap-2.5 text-[18px] font-[800] tracking-[-0.02em] [font-stretch:110%]"
             >
-              <TrendingUp className="w-5 h-5 text-[var(--color-accent)]" aria-hidden="true" />
-              Progression
+              <TrendingUp className="w-5 h-5 text-[var(--color-accent-fg)]" aria-hidden="true" />
+              {t("profile.progression")}
             </h2>
             <p className="text-[15px] text-[var(--color-ink-muted)] leading-[1.7] max-w-[65ch]">
               {progression}

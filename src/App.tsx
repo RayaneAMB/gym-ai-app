@@ -1,25 +1,32 @@
+import "./i18n";
 import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 
 import AuthProvider from "./context/AuthContext";
 import Navbar from "./componentes/layout/Navbar";
+import SiteFooter from "./componentes/layout/SiteFooter";
 import ProtectedRoute from "./componentes/layout/ProtectedRoute";
+import { SafeNavigate } from "./componentes/layout/SafeNavigate";
+import { Cursor } from "./componentes/ui/Cursor";
 import { ErrorBoundary } from "./componentes/ui/ErrorBoundary";
 import { LoadingScreen } from "./componentes/ui/LoadingScreen";
 import { pageTransition } from "./lib/motion";
 import Home from "./pages/Home";
 
 /*
- * Only the landing page ships in the entry chunk. Onboarding pulls in the
- * multi-step form, the dashboard pulls in the plan views, and the auth screens
- * pull in Neon's account UI — none of which a first-time visitor needs before
- * they click something.
+ * Only the landing page ships in the entry chunk. Onboarding, the dashboard,
+ * the auth screens and the live build view load when first needed.
  */
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Account = lazy(() => import("./pages/Account"));
+const LiveBuild = lazy(() => import("./componentes/plan/LiveBuild"));
+const Legal = lazy(() => import("./pages/Legal"));
+const HowItWorks = lazy(() => import("./pages/HowItWorks"));
+const Faq = lazy(() => import("./pages/Faq"));
+const About = lazy(() => import("./pages/About"));
 
 /**
  * Routes cross-fade on navigation. The key is the first path segment, so
@@ -71,7 +78,14 @@ function AnimatedRoutes() {
               }
             />
             <Route path="/auth/:pathname" element={<Auth />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/fonctionnement" element={<HowItWorks />} />
+            <Route path="/faq" element={<Faq />} />
+            <Route path="/a-propos" element={<About />} />
+            <Route path="/mentions-legales" element={<Legal doc="mentions" />} />
+            <Route path="/confidentialite" element={<Legal doc="privacy" />} />
+            <Route path="/cgu" element={<Legal doc="terms" />} />
+            <Route path="/auth" element={<SafeNavigate to="/auth/sign-in" replace />} />
+            <Route path="*" element={<SafeNavigate to="/" replace />} />
           </Routes>
         </Suspense>
       </motion.div>
@@ -90,7 +104,13 @@ export default function App() {
               <main className="flex-1">
                 <AnimatedRoutes />
               </main>
+              <SiteFooter />
             </div>
+            {/* Above every page: a plan can be written from onboarding or the dashboard. */}
+            <Suspense fallback={null}>
+              <LiveBuild />
+            </Suspense>
+            <Cursor />
           </AuthProvider>
         </BrowserRouter>
       </MotionConfig>

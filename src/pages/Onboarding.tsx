@@ -5,58 +5,36 @@ import { AlertCircle, ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 
 import { useAuth } from "../hooks/useAuth";
 import type { TrainingProfile } from "../types";
-import {
-  DAYS_OPTIONS,
-  DEFAULT_PROFILE,
-  EQUIPMENT_OPTIONS,
-  EXPERIENCE_OPTIONS,
-  GOAL_OPTIONS,
-  SESSION_OPTIONS,
-  SPLIT_OPTIONS,
-  labelFor,
-} from "../lib/labels";
-import { DURATION, EASE_OUT, slide } from "../lib/motion";
-import { GeneratingScreen, LoadingScreen } from "../componentes/ui/LoadingScreen";
-import { Button } from "../componentes/ui/Button";
-import { OptionCards, Segmented, TextArea } from "../componentes/ui/Choice";
+import { useTranslation } from "react-i18next";
 
-const STEPS = [
-  {
-    title: "Quel est votre objectif ?",
-    sub: "Tout le programme est construit autour de cette réponse.",
-  },
-  {
-    title: "Votre niveau et votre planning",
-    sub: "Pour régler l'intensité, la fréquence et la durée des séances.",
-  },
-  {
-    title: "Votre matériel",
-    sub: "Seuls les exercices réalisables avec ce que vous avez seront proposés.",
-  },
-  {
-    title: "Dernière vérification",
-    sub: "Signalez une blessure si besoin, puis vérifiez vos réponses.",
-  },
-];
+import { errorMessage } from "../lib/errors";
+import { DEFAULT_PROFILE, useOptions } from "../lib/labels";
+import { DURATION, EASE_OUT, slide } from "../lib/motion";
+import { LoadingScreen } from "../componentes/ui/LoadingScreen";
+import { Button } from "../componentes/ui/Button";
+import { HealthConsent, OptionCards, Segmented, TextArea } from "../componentes/ui/Choice";
+
+const STEP_COUNT = 4;
 
 function ProgressBar({ step }: { step: number }) {
+  const { t } = useTranslation();
   return (
     <div className="mb-10">
       <div className="flex items-center justify-between mb-3 text-[13px]">
         <span className="text-[var(--color-ink-subtle)] tabular">
-          Étape {step + 1} sur {STEPS.length}
+          {t("onboarding.stepOf", { n: step + 1, total: STEP_COUNT })}
         </span>
       </div>
       <div
         className="grid grid-cols-4 gap-1.5"
         role="progressbar"
         aria-valuemin={1}
-        aria-valuemax={STEPS.length}
+        aria-valuemax={STEP_COUNT}
         aria-valuenow={step + 1}
-        aria-label="Progression du questionnaire"
+        aria-label={t("onboarding.progressAria")}
       >
-        {STEPS.map((s, i) => (
-          <div key={s.title} className="h-1 rounded-full bg-[var(--color-line)] overflow-hidden">
+        {Array.from({ length: STEP_COUNT }, (_, i) => (
+          <div key={i} className="h-1 rounded-full bg-[var(--color-line)] overflow-hidden">
             <motion.div
               className="h-full rounded-full bg-[var(--color-accent)] origin-left"
               initial={false}
@@ -71,11 +49,16 @@ function ProgressBar({ step }: { step: number }) {
 }
 
 export default function Onboarding() {
-  const { profile, plan, isDataLoading, saveProfile, generatePlan, isGenerating } = useAuth();
+  const { t } = useTranslation();
+  const { GOAL_OPTIONS, EXPERIENCE_OPTIONS, DAYS_OPTIONS, SESSION_OPTIONS, EQUIPMENT_OPTIONS, SPLIT_OPTIONS, labelFor } =
+    useOptions();
+  const STEPS = t("onboarding.steps", { returnObjects: true });
+  const { profile, plan, isDataLoading, saveProfile, generatePlan } = useAuth();
   const navigate = useNavigate();
 
   const [[step, direction], setStepState] = useState<[number, number]>([0, 1]);
   const [error, setError] = useState<string | null>(null);
+  const [consentMissing, setConsentMissing] = useState(false);
   const [form, setForm] = useState<TrainingProfile>(profile ?? DEFAULT_PROFILE);
 
   // Someone editing an existing profile should start from what they saved, not
@@ -93,39 +76,40 @@ export default function Onboarding() {
   }
 
   function update<K extends keyof TrainingProfile>(key: K, value: TrainingProfile[K]) {
+    if (key === "healthConsent" || key === "injuries") setConsentMissing(false);
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
   async function submit() {
     setError(null);
+    if (form.injuries && !form.healthConsent) {
+      setConsentMissing(true);
+      return;
+    }
     try {
       await saveProfile(form);
-      await generatePlan();
-      navigate("/profile", { replace: true });
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Le programme n'a pas pu être créé. Vérifiez votre connexion et réessayez.",
-      );
+      setError(errorMessage(err, "SAVE_FAILED"));
+      return;
     }
+    // The live view takes over the screen while the plan is written, and
+    // reports its own errors with a retry button.
+    if (await generatePlan()) navigate("/profile", { replace: true });
   }
 
   if (isDataLoading && !profile && !plan) {
-    return <LoadingScreen message="Chargement de votre profil…" />;
+    return <LoadingScreen message={t("onboarding.loadingProfile")} />;
   }
-
-  if (isGenerating) return <GeneratingScreen />;
 
   const isLastStep = step === STEPS.length - 1;
 
   const recap: { label: string; value: string; step: number }[] = [
-    { label: "Objectif", value: labelFor.goal(form.goal), step: 0 },
-    { label: "Niveau", value: labelFor.experience(form.experience), step: 1 },
-    { label: "Fréquence", value: `${form.daysPerWeek} jours par semaine`, step: 1 },
-    { label: "Durée", value: `${form.sessionLength} min par séance`, step: 1 },
-    { label: "Matériel", value: labelFor.equipment(form.equipment), step: 2 },
-    { label: "Organisation", value: labelFor.split(form.split), step: 2 },
+    { label: t("onboarding.recap.goal"), value: labelFor.goal(form.goal), step: 0 },
+    { label: t("onboarding.recap.level"), value: labelFor.experience(form.experience), step: 1 },
+    { label: t("onboarding.recap.frequency"), value: t("onboarding.recap.frequencyValue", { count: form.daysPerWeek }), step: 1 },
+    { label: t("onboarding.recap.duration"), value: t("onboarding.recap.durationValue", { count: form.sessionLength }), step: 1 },
+    { label: t("onboarding.recap.equipment"), value: labelFor.equipment(form.equipment), step: 2 },
+    { label: t("onboarding.recap.split"), value: labelFor.split(form.split), step: 2 },
   ];
 
   return (
@@ -152,7 +136,7 @@ export default function Onboarding() {
             <div className="space-y-7">
               {step === 0 && (
                 <OptionCards
-                  legend="Objectif principal"
+                  legend={t("onboarding.goal")}
                   options={GOAL_OPTIONS}
                   value={form.goal}
                   onChange={(v) => update("goal", v)}
@@ -162,20 +146,20 @@ export default function Onboarding() {
               {step === 1 && (
                 <>
                   <OptionCards
-                    legend="Depuis combien de temps vous entraînez-vous ?"
+                    legend={t("onboarding.experience")}
                     options={EXPERIENCE_OPTIONS}
                     value={form.experience}
                     onChange={(v) => update("experience", v)}
                     columns={3}
                   />
                   <Segmented
-                    legend="Séances par semaine"
-                    options={DAYS_OPTIONS.map((o) => ({ ...o, label: o.value }))}
+                    legend={t("onboarding.days")}
+                    options={DAYS_OPTIONS}
                     value={String(form.daysPerWeek)}
                     onChange={(v) => update("daysPerWeek", Number(v))}
                   />
                   <Segmented
-                    legend="Durée d'une séance"
+                    legend={t("onboarding.session")}
                     options={SESSION_OPTIONS}
                     value={String(form.sessionLength)}
                     onChange={(v) => update("sessionLength", Number(v))}
@@ -186,13 +170,13 @@ export default function Onboarding() {
               {step === 2 && (
                 <>
                   <OptionCards
-                    legend="Matériel disponible"
+                    legend={t("onboarding.equipment")}
                     options={EQUIPMENT_OPTIONS}
                     value={form.equipment}
                     onChange={(v) => update("equipment", v)}
                   />
                   <OptionCards
-                    legend="Organisation de la semaine"
+                    legend={t("onboarding.split")}
                     options={SPLIT_OPTIONS}
                     value={form.split}
                     onChange={(v) => update("split", v)}
@@ -204,20 +188,28 @@ export default function Onboarding() {
                 <>
                   <TextArea
                     id="injuries"
-                    label="Blessures ou limitations"
+                    label={t("onboarding.injuries")}
                     optional
                     value={form.injuries ?? ""}
                     onChange={(v) => update("injuries", v || null)}
-                    placeholder="Par exemple : douleur au genou droit, épaule gauche fragile"
-                    hint="Visible uniquement par vous. Sert à écarter les exercices à risque."
+                    placeholder={t("onboarding.injuriesPlaceholder")}
+                    hint={t("onboarding.injuriesHint")}
                   />
+                  <div className="-mt-4">
+                    <HealthConsent
+                      show={Boolean(form.injuries)}
+                      checked={form.healthConsent}
+                      onChange={(v) => update("healthConsent", v)}
+                      error={consentMissing}
+                    />
+                  </div>
 
                   <section aria-labelledby="recap-title">
                     <h2
                       id="recap-title"
                       className="text-[13px] font-medium text-[var(--color-ink-muted)] mb-2.5"
                     >
-                      Vos réponses
+                      {t("onboarding.answers")}
                     </h2>
                     <dl className="rounded-[14px] border border-[var(--color-line)] bg-[var(--color-surface)] divide-y divide-[var(--color-line)]">
                       {recap.map((row) => (
@@ -233,10 +225,10 @@ export default function Onboarding() {
                             <button
                               type="button"
                               onClick={() => goTo(row.step)}
-                              className="h-8 px-2.5 rounded-lg text-[13px] text-[var(--color-ink-faint)] hover:text-[var(--color-accent)] hover:bg-white/[0.04] transition-colors"
-                              aria-label={`Modifier : ${row.label}`}
+                              className="h-8 px-2.5 rounded-lg text-[13px] text-[var(--color-ink-faint)] hover:text-[var(--color-accent-fg)] hover:bg-[rgb(var(--overlay)/0.04)] transition-colors"
+                              aria-label={t("onboarding.editAria", { label: row.label })}
                             >
-                              Modifier
+                              {t("common.edit")}
                             </button>
                           </dd>
                         </div>
@@ -268,7 +260,7 @@ export default function Onboarding() {
           {step > 0 && (
             <Button variant="secondary" size="lg" onClick={() => goTo(step - 1)}>
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              Retour
+              {t("common.back")}
             </Button>
           )}
           <Button
@@ -279,11 +271,11 @@ export default function Onboarding() {
             {isLastStep ? (
               <>
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
-                Créer mon programme
+                {t("onboarding.create")}
               </>
             ) : (
               <>
-                Continuer
+                {t("common.continue")}
                 <ArrowRight
                   className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5"
                   aria-hidden="true"

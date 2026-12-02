@@ -1,7 +1,7 @@
 /**
  * Contract shared with the API. The server validates every payload against the
- * same vocabulary (see `server/src/domain/`), so these unions are the single
- * source of truth for what the UI is allowed to send.
+ * same vocabulary (server/src/domain), and the database enforces it with CHECK
+ * constraints (server/migrations).
  */
 
 export const GOALS = ["bulk", "cut", "recomp", "strength", "endurance", "maintain"] as const;
@@ -29,12 +29,13 @@ export interface TrainingProfile {
   equipment: Equipment;
   split: Split;
   injuries: string | null;
+  /** Explicit consent to store the injury notes (health data). */
+  healthConsent: boolean;
 }
 
 /**
  * `sets` and `reps` are strings, not numbers: models answer with ranges
- * ("3-4", "8-12") as often as with single values, and the server normalizes
- * everything to text rather than throwing information away.
+ * ("3-4", "8-12") as often as with single values.
  */
 export interface Exercise {
   name: string;
@@ -69,6 +70,8 @@ export interface TrainingPlan {
   id: string;
   version: number;
   created_at: string;
+  /** Which model wrote it; "demo" for the offline sample generator. */
+  model: string | null;
   plan: TrainingPlanContent;
 }
 
@@ -77,3 +80,31 @@ export interface PlanRevision {
   version: number;
   created_at: string;
 }
+
+/** What the live view draws while a plan is still being written. */
+export interface PartialExercise {
+  name: string;
+  sets?: string;
+  reps?: string;
+  rest?: string;
+  rpe?: number;
+}
+
+export interface PartialDay {
+  day: string;
+  focus?: string;
+  exercises: PartialExercise[];
+}
+
+export interface PartialPlan {
+  overview: { goal?: string; split?: string };
+  weeklySchedule: PartialDay[];
+}
+
+export type GenerationEvent =
+  | { type: "start"; demo: boolean }
+  | { type: "partial"; plan: PartialPlan }
+  | { type: "reset" }
+  | { type: "ping" }
+  | { type: "done"; plan: TrainingPlan }
+  | { type: "error"; error: string; code?: string };

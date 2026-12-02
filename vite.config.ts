@@ -7,13 +7,20 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
 
   server: {
-    port: Number(process.env.PORT) || 5173,
+    // A port of its own: 5173 is often taken by another project, and an e-mail
+    // link pointing at the wrong port opens the wrong app. strictPort makes
+    // Vite stop with a clear error instead of silently moving elsewhere.
+    port: Number(process.env.PORT) || 5180,
+    strictPort: true,
     // Keeps API calls same-origin in development, so VITE_API_URL only has to
     // be set for deployed builds.
     proxy: {
       "/api": {
         target: "http://127.0.0.1:3001",
         changeOrigin: true,
+        // Forward the client IP (X-Forwarded-For), as Vercel does in production:
+        // the sign-in and e-mail limits are counted per IP.
+        xfwd: true,
       },
     },
   },
@@ -30,9 +37,8 @@ export default defineConfig({
           if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom)[\\/]/.test(id)) {
             return "react";
           }
-          // Nothing else is pinned. Framer Motion and Neon's account UI are
-          // only reachable through lazy routes, and naming them here would
-          // promote them to static dependencies of the entry chunk.
+          // Nothing else is pinned: naming a library here would promote it
+          // to a static dependency of the entry chunk.
         },
       },
     },

@@ -3,17 +3,12 @@ import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-m
 import { RefreshCcw, X } from "lucide-react";
 
 import type { TrainingProfile } from "../../types";
-import {
-  DAYS_OPTIONS,
-  EQUIPMENT_OPTIONS,
-  EXPERIENCE_OPTIONS,
-  GOAL_OPTIONS,
-  SESSION_OPTIONS,
-  SPLIT_OPTIONS,
-} from "../../lib/labels";
+import { useTranslation } from "react-i18next";
+
+import { useOptions } from "../../lib/labels";
 import { DURATION, SPRING_SOFT } from "../../lib/motion";
 import { Button } from "../ui/Button";
-import { OptionCards, Segmented, TextArea } from "../ui/Choice";
+import { HealthConsent, OptionCards, Segmented, TextArea } from "../ui/Choice";
 
 interface Props {
   open: boolean;
@@ -32,7 +27,11 @@ interface Props {
  * hardcoded defaults and silently overwrote the athlete's choices.
  */
 export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: Props) {
+  const { t } = useTranslation();
+  const { GOAL_OPTIONS, EXPERIENCE_OPTIONS, DAYS_OPTIONS, SESSION_OPTIONS, EQUIPMENT_OPTIONS, SPLIT_OPTIONS } =
+    useOptions();
   const [form, setForm] = useState<TrainingProfile>(profile);
+  const [consentMissing, setConsentMissing] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const dragControls = useDragControls();
 
@@ -64,6 +63,7 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
   }, [open, onClose]);
 
   function update<K extends keyof TrainingProfile>(key: K, value: TrainingProfile[K]) {
+    if (key === "healthConsent" || key === "injuries") setConsentMissing(false);
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
@@ -115,17 +115,17 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
                   id="recalibrate-title"
                   className="text-[22px] font-[800] tracking-[-0.02em] [font-stretch:112%] text-[var(--color-ink)]"
                 >
-                  Ajuster le programme
+                  {t("drawer.title")}
                 </h2>
                 <p className="mt-1 text-[14px] text-[var(--color-ink-subtle)]">
-                  Modifiez vos réponses : un nouveau programme sera créé à partir de celles-ci.
+                  {t("drawer.sub")}
                 </p>
               </div>
               <button
                 ref={closeRef}
                 onClick={onClose}
-                aria-label="Fermer"
-                className="-mr-2 p-2 rounded-lg text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:bg-white/[0.05] transition-colors"
+                aria-label={t("common.close")}
+                className="-mr-2 p-2 rounded-lg text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:bg-[rgb(var(--overlay)/0.05)] transition-colors"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -133,14 +133,14 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
 
             <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-7">
               <OptionCards
-                legend="Objectif principal"
+                legend={t("onboarding.goal")}
                 options={GOAL_OPTIONS}
                 value={form.goal}
                 onChange={(v) => update("goal", v)}
                 compact
               />
               <OptionCards
-                legend="Niveau"
+                legend={t("drawer.level")}
                 options={EXPERIENCE_OPTIONS}
                 value={form.experience}
                 onChange={(v) => update("experience", v)}
@@ -149,27 +149,27 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
               />
               <div className="grid sm:grid-cols-2 gap-7 sm:gap-5">
                 <Segmented
-                  legend="Séances par semaine"
-                  options={DAYS_OPTIONS.map((o) => ({ ...o, label: o.value }))}
+                  legend={t("onboarding.days")}
+                  options={DAYS_OPTIONS}
                   value={String(form.daysPerWeek)}
                   onChange={(v) => update("daysPerWeek", Number(v))}
                 />
                 <Segmented
-                  legend="Durée d'une séance"
+                  legend={t("onboarding.session")}
                   options={SESSION_OPTIONS}
                   value={String(form.sessionLength)}
                   onChange={(v) => update("sessionLength", Number(v))}
                 />
               </div>
               <OptionCards
-                legend="Matériel disponible"
+                legend={t("onboarding.equipment")}
                 options={EQUIPMENT_OPTIONS}
                 value={form.equipment}
                 onChange={(v) => update("equipment", v)}
                 compact
               />
               <OptionCards
-                legend="Organisation de la semaine"
+                legend={t("onboarding.split")}
                 options={SPLIT_OPTIONS}
                 value={form.split}
                 onChange={(v) => update("split", v)}
@@ -177,22 +177,33 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
               />
               <TextArea
                 id="recalibrate-injuries"
-                label="Blessures ou limitations"
+                label={t("onboarding.injuries")}
                 optional
                 rows={2}
                 value={form.injuries ?? ""}
                 onChange={(v) => update("injuries", v || null)}
-                placeholder="Par exemple : douleur à l'épaule droite"
+                placeholder={t("drawer.injuriesPlaceholder")}
               />
+              <div className="-mt-4">
+                <HealthConsent
+                  show={Boolean(form.injuries)}
+                  checked={form.healthConsent}
+                  onChange={(v) => update("healthConsent", v)}
+                  error={consentMissing}
+                />
+              </div>
             </div>
 
             <div className="flex gap-3 px-6 sm:px-8 py-4 border-t border-[var(--color-line)] bg-[var(--color-surface)] pb-[max(1rem,env(safe-area-inset-bottom))]">
               <Button variant="ghost" size="lg" onClick={onClose}>
-                Annuler
+                {t("common.cancel")}
               </Button>
-              <Button size="lg" className="flex-1" onClick={() => onSubmit(form)}>
+              <Button size="lg" className="flex-1" onClick={() => {
+                  if (form.injuries && !form.healthConsent) return setConsentMissing(true);
+                  onSubmit(form);
+                }}>
                 <RefreshCcw className="w-4 h-4" aria-hidden="true" />
-                {changed ? "Créer le nouveau programme" : "Recréer le programme"}
+                {changed ? t("drawer.createNew") : t("drawer.recreate")}
               </Button>
             </div>
           </motion.div>

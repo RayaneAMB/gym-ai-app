@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
+import i18n from "../../i18n";
 import { buttonStyles } from "./button-styles";
 
 interface Props {
@@ -33,14 +34,13 @@ export class ErrorBoundary extends Component<Props, State> {
       <div className="min-h-[100dvh] flex items-center justify-center px-6 bg-[var(--color-bg)]">
         <div className="max-w-md">
           <h1 className="text-3xl font-[800] tracking-[-0.02em] [font-stretch:110%] text-[var(--color-ink)] mb-3">
-            La page n'a pas pu s'afficher
+            {i18n.t("errorBoundary.title")}
           </h1>
           <p className="text-[15px] text-[var(--color-ink-subtle)] mb-8 leading-relaxed">
-            Une erreur inattendue a interrompu l'affichage. Vos données ne sont pas perdues :
-            rechargez la page pour reprendre.
+            {i18n.t("errorBoundary.text")}
           </p>
           <button onClick={() => window.location.reload()} className={buttonStyles("primary")}>
-            Recharger la page
+            {i18n.t("errorBoundary.reload")}
           </button>
           {import.meta.env.DEV && (
             <pre className="mt-8 text-[12px] text-[var(--color-danger)] whitespace-pre-wrap break-words">

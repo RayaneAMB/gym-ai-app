@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
 import { Check } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { DURATION, EASE_OUT, SPRING } from "../../lib/motion";
 
-const INPUTS = ["Prise de masse", "Intermédiaire", "4 jours", "60 min", "Salle complète"];
-
+/** Numbers only: names and rest times come from i18n (preview.rows). */
 const ROWS = [
-  { name: "Tractions lestées", sets: "4", reps: "6–8", rest: "2 min 30", rpe: 8 },
-  { name: "Rowing barre buste penché", sets: "4", reps: "8–10", rest: "2 min", rpe: 8 },
-  { name: "Développé incliné haltères", sets: "3", reps: "8–12", rest: "1 min 30", rpe: 7 },
-  { name: "Tirage visage poulie", sets: "3", reps: "12–15", rest: "1 min", rpe: 7 },
-  { name: "Curl incliné", sets: "3", reps: "10–12", rest: "1 min", rpe: 9 },
+  { sets: "4", reps: "6–8", rpe: 8 },
+  { sets: "4", reps: "8–10", rpe: 8 },
+  { sets: "3", reps: "8–12", rpe: 7 },
+  { sets: "3", reps: "12–15", rpe: 7 },
+  { sets: "3", reps: "10–12", rpe: 9 },
 ];
 
 const ROW_INTERVAL = 520;
@@ -29,6 +29,9 @@ function rpeColor(rpe: number) {
  * once on load — it demonstrates the product, it doesn't loop for attention.
  */
 export default function SessionPreview() {
+  const { t } = useTranslation();
+  const chips = t("preview.chips", { returnObjects: true });
+  const rowText = t("preview.rows", { returnObjects: true });
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   // On narrow screens the panel sits below the fold: start writing when it is
@@ -63,7 +66,7 @@ export default function SessionPreview() {
       transition={{ duration: 0.9, ease: EASE_OUT, delay: 0.25 }}
       style={{ transformPerspective: 1200 }}
       className="relative w-full max-w-xl xl:max-w-none"
-      aria-label="Exemple de séance générée"
+      aria-label={t("preview.aria")}
       role="img"
     >
       {/* Volt halo sits behind the panel only, so the page stays dark. */}
@@ -76,7 +79,7 @@ export default function SessionPreview() {
         {/* Inputs the session was built from */}
         <div className="px-5 pt-5 pb-4 border-b border-[var(--color-line)]">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <p className="text-[13px] text-[var(--color-ink-subtle)]">Votre profil</p>
+            <p className="text-[13px] text-[var(--color-ink-subtle)]">{t("preview.profile")}</p>
             <AnimatePresence mode="wait" initial={false}>
               {done ? (
                 <motion.span
@@ -87,7 +90,7 @@ export default function SessionPreview() {
                   className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-[var(--color-accent)] text-[var(--color-accent-ink)] text-[12px] font-semibold"
                 >
                   <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />
-                  Programme prêt
+                  {t("preview.ready")}
                 </motion.span>
               ) : (
                 <motion.span
@@ -96,16 +99,16 @@ export default function SessionPreview() {
                   className="inline-flex items-center gap-2 h-6 px-2.5 rounded-full border border-[var(--color-line-strong)] text-[var(--color-ink-muted)] text-[12px]"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] animate-pulse" />
-                  Rédaction en cours
+                  {t("preview.writing")}
                 </motion.span>
               )}
             </AnimatePresence>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {INPUTS.map((input) => (
+            {chips.map((input) => (
               <span
                 key={input}
-                className="h-7 inline-flex items-center px-2.5 rounded-md bg-white/[0.04] border border-[var(--color-line)] text-[12px] text-[var(--color-ink-muted)]"
+                className="h-7 inline-flex items-center px-2.5 rounded-md bg-[rgb(var(--overlay)/0.04)] border border-[var(--color-line)] text-[12px] text-[var(--color-ink-muted)]"
               >
                 {input}
               </span>
@@ -117,16 +120,16 @@ export default function SessionPreview() {
         <div className="px-5 pt-4 pb-2">
           <div className="flex items-baseline justify-between mb-3">
             <h3 className="text-lg font-[800] tracking-[-0.02em] [font-stretch:112%]">
-              Mardi — Dos et biceps
+              {t("preview.session")}
             </h3>
-            <span className="text-[12px] text-[var(--color-ink-faint)] tabular">~ 58 min</span>
+            <span className="text-[12px] text-[var(--color-ink-faint)] tabular">{t("preview.duration")}</span>
           </div>
 
           <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-4 text-[11px] text-[var(--color-ink-faint)] pb-2 border-b border-[var(--color-line)]">
-            <span>Exercice</span>
-            <span className="text-right">Séries × reps</span>
-            <span className="text-right hidden sm:block">Repos</span>
-            <span className="text-right">RPE</span>
+            <span>{t("preview.exercise")}</span>
+            <span className="text-right">{t("preview.setsReps")}</span>
+            <span className="text-right hidden sm:block">{t("preview.rest")}</span>
+            <span className="text-right">{t("preview.rpe")}</span>
           </div>
 
           <ul className="min-h-[230px]">
@@ -135,7 +138,7 @@ export default function SessionPreview() {
               const writing = i === count && !done;
               return (
                 <li
-                  key={row.name}
+                  key={i}
                   className="grid grid-cols-[1fr_auto_auto_auto] gap-x-4 items-center h-[46px] border-b border-[var(--color-line)] last:border-0 text-[13px]"
                 >
                   {visible ? (
@@ -146,7 +149,7 @@ export default function SessionPreview() {
                         transition={{ duration: DURATION.base, ease: EASE_OUT }}
                         className="font-medium text-[var(--color-ink)] truncate"
                       >
-                        {row.name}
+                        {rowText[i]?.name}
                       </motion.span>
                       <motion.span
                         initial={{ opacity: 0 }}
@@ -162,7 +165,7 @@ export default function SessionPreview() {
                         transition={{ delay: 0.12 }}
                         className="text-right tabular text-[var(--color-ink-subtle)] hidden sm:block"
                       >
-                        {row.rest}
+                        {rowText[i]?.rest}
                       </motion.span>
                       <span className="flex items-center justify-end gap-2 w-14">
                         <span className="relative h-1 w-7 rounded-full bg-[var(--color-line-strong)] overflow-hidden">

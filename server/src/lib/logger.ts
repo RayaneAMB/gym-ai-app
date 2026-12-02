@@ -1,6 +1,8 @@
-import { isProduction } from "../config.js";
-
 type Meta = unknown;
+
+// Read directly rather than from config: the logger must work before (and
+// while) configuration is being validated.
+const isProduction = process.env.NODE_ENV === "production";
 
 function format(level: string, message: string, meta?: Meta): string {
   const line = `${new Date().toISOString()} ${level} ${message}`;

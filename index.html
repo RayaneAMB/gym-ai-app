@@ -1,17 +1,23 @@
 <!doctype html>
-<!--
-  `class="dark"` is Neon Auth's own dark-mode switch: its stylesheet resolves
-  --neon-* tokens from :root (light) unless a .dark ancestor overrides them.
-  Without it, Neon sets `body { color: <near-black> }` and every sign-in and
-  account screen renders dark-on-dark.
--->
-<html lang="fr" class="dark">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0A0A0C" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      // Applies the saved theme before the first paint (no flash). Kept in
+      // sync with src/lib/theme.ts.
+      (function () {
+        var choice = localStorage.getItem("gymai-theme") || "system";
+        var light =
+          choice === "light" ||
+          (choice === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        if (light) document.querySelector('meta[name="theme-color"]').content = "#f5f5f2";
+      })();
+    </script>
     <meta
       name="description"
       content="GymAI génère un programme d'entraînement personnalisé à partir de vos objectifs, votre niveau, votre équipement et votre planning."
@@ -26,12 +32,6 @@
     />
     <meta property="og:type" content="website" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
     <div id="root"></div>

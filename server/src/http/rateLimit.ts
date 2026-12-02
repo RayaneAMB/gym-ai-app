@@ -1,52 +1,27 @@
 import type { NextFunction, Request, Response } from "express";
 
-interface Bucket {
-  count: number;
-  resetAt: number;
-}
+import type { Repository } from "../db/index.js";
 
 interface Options {
-  windowMs: number;
+  /** Distinguishes this limit from others in the shared table. */
+  name: string;
+  windowSeconds: number;
   max: number;
+  message: string;
 }
 
 /**
- * Minimal per-user fixed-window limiter.
- *
- * In-memory on purpose: this API runs as a single instance, and reaching for
- * Redis to throttle one endpoint would cost more than it protects. If the API
- * is ever scaled out, this needs to move to shared storage.
+ * Per-user fixed-window limit, counted in Postgres so it holds across every
+ * instance of the API (Vercel runs many). Falls back to the client IP for
+ * requests without a session.
  */
-export function rateLimit({ windowMs, max }: Options) {
-  const buckets = new Map<string, Bucket>();
+export function rateLimit(repo: Repository, { name, windowSeconds, max, message }: Options) {
+  return async function limiter(req: Request, res: Response, next: NextFunction) {
+    const who = req.userId ?? `ip:${req.ip ?? "unknown"}`;
+    const { allowed, retryAfter } = await repo.consumeRateLimit(`${name}:${who}`, windowSeconds, max);
+    if (allowed) return next();
 
-  return function limiter(req: Request, res: Response, next: NextFunction) {
-    const key = req.userId ?? req.ip ?? "anonymous";
-    const now = Date.now();
-    const bucket = buckets.get(key);
-
-    if (!bucket || bucket.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + windowMs });
-      if (buckets.size > 1000) sweep(buckets, now);
-      return next();
-    }
-
-    if (bucket.count >= max) {
-      const retryAfter = Math.ceil((bucket.resetAt - now) / 1000);
-      res.setHeader("Retry-After", String(retryAfter));
-      return res.status(429).json({
-        error: `Trop de requêtes. Réessayez dans ${retryAfter} seconde(s).`,
-        code: "RATE_LIMITED",
-      });
-    }
-
-    bucket.count++;
-    return next();
+    res.setHeader("Retry-After", String(retryAfter));
+    return res.status(429).json({ error: message, code: "RATE_LIMITED", retryAfter });
   };
-}
-
-function sweep(buckets: Map<string, Bucket>, now: number) {
-  for (const [key, bucket] of buckets) {
-    if (bucket.resetAt <= now) buckets.delete(key);
-  }
 }

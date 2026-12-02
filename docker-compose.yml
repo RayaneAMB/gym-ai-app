@@ -1,0 +1,28 @@
+# Local development services: a Postgres database (same engine as Neon in
+# production) and Mailpit, which catches every e-mail the API sends.
+#   npm run db:start   → start both
+#   npm run db:stop    → stop both (data is kept in the "pgdata" volume)
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gymai
+      POSTGRES_PASSWORD: gymai
+      POSTGRES_DB: gymai
+    ports:
+      - "55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gymai"]
+      interval: 2s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "58025:8025" # web inbox + API
+      - "51025:1025" # SMTP
+
+volumes:
+  pgdata:

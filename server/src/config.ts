@@ -1,65 +1,114 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
+import { z } from "zod";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+/**
+ * Every setting the API reads, validated once at startup. A missing or
+ * malformed value stops the process with a message naming the variable,
+ * instead of surfacing later as a confusing runtime failure.
+ */
 
-dotenv.config({ quiet: true });
-// Also load server/.env when the process is started from the repo root.
-dotenv.config({ path: path.resolve(here, "../../.env"), quiet: true });
-
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    throw new Error(
-      `Variable d'environnement manquante : ${name}. Copiez server/.env.example vers server/.env et remplissez-la.`,
+const list = (fallback: string) =>
+  z
+    .string()
+    .optional()
+    .transform((v) =>
+      (v?.trim() || fallback)
+        .split(",")
+        .map((item) => item.trim().replace(/\/+$/, ""))
+        .filter(Boolean),
     );
-  }
-  return value;
-}
 
-function optional(name: string, fallback: string): string {
-  return process.env[name]?.trim() || fallback;
-}
+const url = z
+  .string({ error: "obligatoire" })
+  .trim()
+  .url("doit être une URL valide")
+  .transform((v) => v.replace(/\/+$/, ""));
 
-/** Trailing slashes break URL concatenation everywhere downstream. */
-function stripTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, "");
-}
+const optionalText = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() || undefined);
 
-export const env = {
-  NODE_ENV: optional("NODE_ENV", "development"),
-  PORT: Number(optional("PORT", "3001")),
-
-  DATABASE_URL: required("DATABASE_URL"),
-
-  /** Base URL of the Neon Auth server, e.g. https://<project>.neonauth.<region>.aws.neon.tech/neondb/auth */
-  NEON_AUTH_URL: stripTrailingSlash(required("NEON_AUTH_URL")),
-
-  /** OpenRouter key. Named OPENAI_* because the OpenAI SDK is used as the client. */
-  OPENAI_API_KEY: required("OPENAI_API_KEY"),
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(3001),
 
   /**
-   * Comma-separated model slugs, tried in order. Free OpenRouter models get
-   * rate-limited and retired without notice, so a fallback chain keeps plan
-   * generation working instead of failing the whole request.
+   * Postgres connection string. On Vercel, use Neon's *pooled* connection
+   * string (host contains "-pooler"): every function instance opens its own small pool.
    */
-  OPENROUTER_MODELS: optional(
-    "OPENROUTER_MODELS",
-    "meta-llama/llama-3.3-70b-instruct:free,google/gemini-2.0-flash-exp:free,mistralai/mistral-small-3.2-24b-instruct:free",
-  )
-    .split(",")
-    .map((m) => m.trim())
-    .filter(Boolean),
+  DATABASE_URL: z.string({ error: "obligatoire" }).trim().min(1, "obligatoire"),
+  /** Connections per instance. Keep it small on Vercel (many short-lived instances). */
+  DB_POOL_MAX: z.coerce.number().int().positive().default(process.env.VERCEL ? 3 : 10),
 
-  /** Browser origins allowed to call this API. */
-  ALLOWED_ORIGINS: optional("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
-    .split(",")
-    .map((o) => stripTrailingSlash(o.trim()))
-    .filter(Boolean),
+  /**
+   * Signs session cookies and tokens. At least 32 random characters, e.g.
+   * `openssl rand -base64 32`. Changing it signs everyone out.
+   */
+  BETTER_AUTH_SECRET: z.string({ error: "obligatoire" }).trim().min(32, "au moins 32 caractères"),
 
-  /** Public URL of this API, sent to OpenRouter for attribution. */
-  PUBLIC_URL: optional("PUBLIC_URL", "http://localhost:3001"),
-};
+  /** Public URL of the site: links in e-mails point there, and session cookies belong to it. */
+  APP_URL: url.default("http://localhost:5180"),
 
-export const isProduction = env.NODE_ENV === "production";
+  /** Brevo API key (transactional e-mails). Without it, see MAILPIT_URL. */
+  BREVO_API_KEY: optionalText,
+  /** Local Mailpit inbox (`npm run db:start`), used in development when there is no Brevo key. */
+  MAILPIT_URL: optionalText,
+  MAIL_FROM_EMAIL: z.string().trim().email().default("noreply@gymai.local"),
+  MAIL_FROM_NAME: z.string().trim().default("GymAI"),
+  /** E-mails sent per day across the whole site (Brevo's free plan: 300). */
+  EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(300),
+  /** E-mail requests per IP address per day. */
+  EMAIL_IP_DAILY_LIMIT: z.coerce.number().int().positive().default(8),
+  /** Key for hashing IP addresses before they are counted. Defaults to one derived from BETTER_AUTH_SECRET. */
+  IP_HASH_SECRET: optionalText,
+
+  /** Without a key the API streams a sample plan, so the app works fully offline. */
+  AI_API_KEY: optionalText,
+  /** Any OpenAI-compatible endpoint. Defaults to Google Gemini. */
+  AI_BASE_URL: url.default("https://generativelanguage.googleapis.com/v1beta/openai"),
+  /** Tried in order: when one is unavailable, the next one takes over. */
+  AI_MODELS: list("gemini-3.5-flash-lite,gemini-flash-lite-latest"),
+  /** Abort a model that has sent nothing for this long. */
+  AI_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+  /** Hard cap for a whole generation, every fallback included. */
+  AI_TOTAL_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+
+  ALLOWED_ORIGINS: list("http://localhost:5180,http://127.0.0.1:5180"),
+});
+
+export type Config = z.infer<typeof schema> & { aiMock: boolean; isProduction: boolean };
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  - ${i.path.join(".")} : ${i.message}`);
+    throw new Error(
+      `Configuration invalide :\n${lines.join("\n")}\n` +
+        "Copiez server/.env.example vers server/.env et complétez-le.",
+    );
+  }
+
+  const config = parsed.data;
+  const isProduction = config.NODE_ENV === "production";
+
+  // On Vercel the site and the API share a domain. Its URLs are known from
+  // the platform, so they never need to be typed in by hand.
+  const vercelOrigins = [env.VERCEL_PROJECT_PRODUCTION_URL, env.VERCEL_BRANCH_URL, env.VERCEL_URL]
+    .filter((host): host is string => Boolean(host))
+    .map((host) => `https://${host}`);
+  config.ALLOWED_ORIGINS = [...new Set([...config.ALLOWED_ORIGINS, ...vercelOrigins])];
+  if (!env.APP_URL && env.VERCEL_PROJECT_PRODUCTION_URL) {
+    config.APP_URL = `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+
+  if (isProduction && !config.BREVO_API_KEY) {
+    throw new Error("Configuration invalide : BREVO_API_KEY est obligatoire en production.");
+  }
+
+  if (isProduction && !config.AI_API_KEY) {
+    // Demo plans are fine on a laptop, never for real users.
+    throw new Error("Configuration invalide : AI_API_KEY est obligatoire en production.");
+  }
+
+  return { ...config, aiMock: !config.AI_API_KEY, isProduction };
+}

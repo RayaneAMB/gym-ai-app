@@ -1,88 +1,52 @@
-import express from "express";
-import cors from "cors";
-import { env, isProduction } from "./config.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+
+import { buildServer } from "./bootstrap.js";
+import { loadConfig } from "./config.js";
 import { log } from "./lib/logger.js";
-import { requireAuth } from "./middleware/auth.js";
-import { planRouter } from "./routes/plan.js";
-import { profileRouter } from "./routes/profile.js";
 
-const app = express();
+/*
+ * Long-running server, for local development (`npm run dev:api`). In
+ * production the same app runs as a Vercel function: see src/vercel.ts.
+ */
 
-app.set("trust proxy", 1);
-app.disable("x-powered-by");
+const here = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ quiet: true });
+// Also load server/.env when the process is started from the repo root.
+dotenv.config({ path: path.resolve(here, "../.env"), quiet: true });
 
-/** Distinguishes a rejected origin from a genuine server fault. */
-class CorsError extends Error {
-  constructor() {
-    super("Origin non autorisée");
-    this.name = "CorsError";
-  }
+let config;
+try {
+  config = loadConfig();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
 }
 
-/** Vite picks a free port when the default is taken, so dev can't pin one. */
-function isLocalhost(origin: string): boolean {
-  try {
-    const { hostname } = new URL(origin);
-    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
-  } catch {
-    return false;
-  }
-}
+const { app, ai, mailer, close } = buildServer(config);
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      // Same-origin requests and server-to-server calls arrive without an Origin.
-      if (!origin) return callback(null, true);
-
-      const normalized = origin.replace(/\/+$/, "");
-      if (env.ALLOWED_ORIGINS.includes(normalized)) return callback(null, true);
-      if (!isProduction && isLocalhost(normalized)) return callback(null, true);
-
-      log.warn("Blocked a cross-origin request", { origin });
-      return callback(new CorsError());
-    },
-    credentials: true,
-  }),
-);
-app.use(express.json({ limit: "100kb" }));
-
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok", uptime: process.uptime() });
-});
-
-// Every route below this point requires a verified session.
-app.use("/api/profile", requireAuth, profileRouter);
-app.use("/api/plan", requireAuth, planRouter);
-
-app.use((_req, res) => {
-  res.status(404).json({ error: "Route inconnue" });
-});
-
-app.use(
-  (
-    error: Error,
-    _req: express.Request,
-    res: express.Response,
-    _next: express.NextFunction,
-  ) => {
-    if (error instanceof CorsError) {
-      return res.status(403).json({ error: error.message, code: "ORIGIN_NOT_ALLOWED" });
-    }
-
-    log.error("Unhandled error", error);
-    res.status(500).json({
-      error: "Erreur interne du serveur",
-      // Internal messages can leak schema and key details — dev only.
-      ...(isProduction ? {} : { details: error.message }),
-    });
-  },
-);
-
-app.listen(env.PORT, "0.0.0.0", () => {
-  log.info(`API listening on port ${env.PORT}`, {
-    env: env.NODE_ENV,
-    models: env.OPENROUTER_MODELS,
-    allowedOrigins: env.ALLOWED_ORIGINS,
+const server = app.listen(config.PORT, "0.0.0.0", () => {
+  log.info(`API listening on port ${config.PORT}`, {
+    env: config.NODE_ENV,
+    ai: ai.demo ? "demo (no AI_API_KEY)" : ai.models,
+    mailer: mailer.name,
+    emailLimits: `${config.EMAIL_DAILY_LIMIT}/jour, ${config.EMAIL_IP_DAILY_LIMIT}/IP/jour`,
   });
 });
+
+// Generations can take a while; don't let Node's defaults cut them short.
+server.requestTimeout = 0;
+server.headersTimeout = 65_000;
+server.keepAliveTimeout = 61_000;
+
+/** Let in-flight requests finish, then release the database pool. */
+function shutdown(signal: string) {
+  log.info(`${signal} received, shutting down`);
+  server.close(() => {
+    void close().finally(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(1), 15_000).unref();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

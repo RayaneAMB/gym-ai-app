@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { RefreshCcw, Settings2, X } from "lucide-react";
+import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-motion";
+import { RefreshCcw, X } from "lucide-react";
 
 import type { TrainingProfile } from "../../types";
 import {
@@ -10,51 +10,10 @@ import {
   GOAL_OPTIONS,
   SESSION_OPTIONS,
   SPLIT_OPTIONS,
-  type Option,
 } from "../../lib/labels";
-
-const EASE = [0.22, 1, 0.36, 1] as const;
-
-function OptionGrid<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: Option<T>[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className="text-[10px] font-black tracking-[0.2em] uppercase text-[var(--color-ink-subtle)] mb-2">
-        {label}
-      </legend>
-      <div className="grid grid-cols-2 gap-2">
-        {options.map((option) => {
-          const active = option.value === value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(option.value)}
-              className={`px-3 py-2 text-xs font-bold uppercase tracking-wider border text-left transition-colors duration-150
-                ${
-                  active
-                    ? "border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-                    : "border-white/8 bg-white/2 text-[var(--color-ink-subtle)] hover:border-white/20"
-                }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
+import { DURATION, SPRING_SOFT } from "../../lib/motion";
+import { Button } from "../ui/Button";
+import { OptionCards, Segmented, TextArea } from "../ui/Choice";
 
 interface Props {
   open: boolean;
@@ -65,15 +24,17 @@ interface Props {
 }
 
 /**
- * Bottom sheet for adjusting the profile before regenerating a plan.
+ * Bottom sheet for adjusting the profile before regenerating a plan. It can be
+ * dismissed with Escape, the backdrop, the close button, or by dragging the
+ * handle down.
  *
- * The previous version kept its own hardcoded defaults, so opening it and
- * hitting "Regenerate" silently overwrote whatever the athlete had chosen
- * with Bulk / Intermediate / 4 days / PPL.
+ * It always opens on the saved profile: an earlier version kept its own
+ * hardcoded defaults and silently overwrote the athlete's choices.
  */
 export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: Props) {
   const [form, setForm] = useState<TrainingProfile>(profile);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dragControls = useDragControls();
 
   // Re-sync each time it opens so it never shows stale edits from last time.
   // Done during render, not in an effect, so the first painted frame already
@@ -106,6 +67,12 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  function onDragEnd(_: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) {
+    if (info.offset.y > 120 || info.velocity.y > 600) onClose();
+  }
+
+  const changed = JSON.stringify(form) !== JSON.stringify(profile);
+
   return (
     <AnimatePresence>
       {open && (
@@ -114,8 +81,9 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: DURATION.base }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[6px] z-[60]"
           />
 
           <motion.div
@@ -124,115 +92,108 @@ export default function RecalibrateDrawer({ open, profile, onClose, onSubmit }: 
             aria-labelledby="recalibrate-title"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.4, ease: EASE }}
-            className="fixed bottom-0 left-0 right-0 z-50 max-h-[90vh] overflow-y-auto bg-[#0f0f10] border-t-2 border-[var(--color-accent)]/30"
+            exit={{ y: "100%", transition: { duration: DURATION.base, ease: [0.4, 0, 1, 1] } }}
+            transition={SPRING_SOFT}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={onDragEnd}
+            className="fixed bottom-0 inset-x-0 z-[70] mx-auto max-w-2xl max-h-[92dvh] flex flex-col bg-[var(--color-surface)] border border-b-0 border-[var(--color-line-strong)] rounded-t-[24px] shadow-[0_-24px_80px_-12px_rgb(0_0_0/0.8)]"
           >
-            <div className="flex justify-center pt-3 pb-1">
-              <div className="w-10 h-1 rounded-full bg-zinc-700" aria-hidden="true" />
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="flex justify-center pt-3 pb-2 cursor-grab active:cursor-grabbing touch-none"
+            >
+              <div className="w-10 h-1 rounded-full bg-[var(--color-line-strong)]" aria-hidden="true" />
             </div>
 
-            <div className="max-w-2xl mx-auto px-6 pb-10 pt-4">
-              <div className="flex items-start justify-between mb-8">
-                <div className="flex items-center gap-3">
-                  <Settings2
-                    className="w-5 h-5 text-[var(--color-accent)] shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <h2
-                      id="recalibrate-title"
-                      className="text-xl font-black uppercase tracking-tight text-[var(--color-ink)]"
-                    >
-                      Recalibrer le protocole
-                    </h2>
-                    <p className="text-xs text-[var(--color-ink-subtle)]">
-                      Ajustez vos paramètres avant de régénérer
-                    </p>
-                  </div>
-                </div>
-                <button
-                  ref={closeRef}
-                  onClick={onClose}
-                  aria-label="Fermer"
-                  className="p-2 text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] transition-colors"
+            <div className="flex items-start justify-between gap-4 px-6 sm:px-8 pt-2 pb-5 border-b border-[var(--color-line)]">
+              <div>
+                <h2
+                  id="recalibrate-title"
+                  className="text-[22px] font-[800] tracking-[-0.02em] [font-stretch:112%] text-[var(--color-ink)]"
                 >
-                  <X className="w-5 h-5" aria-hidden="true" />
-                </button>
+                  Ajuster le programme
+                </h2>
+                <p className="mt-1 text-[14px] text-[var(--color-ink-subtle)]">
+                  Modifiez vos réponses : un nouveau programme sera créé à partir de celles-ci.
+                </p>
               </div>
+              <button
+                ref={closeRef}
+                onClick={onClose}
+                aria-label="Fermer"
+                className="-mr-2 p-2 rounded-lg text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:bg-white/[0.05] transition-colors"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
 
-              <div className="space-y-7">
-                <OptionGrid
-                  label="Objectif principal"
-                  options={GOAL_OPTIONS}
-                  value={form.goal}
-                  onChange={(v) => update("goal", v)}
+            <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-7">
+              <OptionCards
+                legend="Objectif principal"
+                options={GOAL_OPTIONS}
+                value={form.goal}
+                onChange={(v) => update("goal", v)}
+                compact
+              />
+              <OptionCards
+                legend="Niveau"
+                options={EXPERIENCE_OPTIONS}
+                value={form.experience}
+                onChange={(v) => update("experience", v)}
+                columns={3}
+                compact
+              />
+              <div className="grid sm:grid-cols-2 gap-7 sm:gap-5">
+                <Segmented
+                  legend="Séances par semaine"
+                  options={DAYS_OPTIONS.map((o) => ({ ...o, label: o.value }))}
+                  value={String(form.daysPerWeek)}
+                  onChange={(v) => update("daysPerWeek", Number(v))}
                 />
-                <OptionGrid
-                  label="Niveau d'expérience"
-                  options={EXPERIENCE_OPTIONS}
-                  value={form.experience}
-                  onChange={(v) => update("experience", v)}
+                <Segmented
+                  legend="Durée d'une séance"
+                  options={SESSION_OPTIONS}
+                  value={String(form.sessionLength)}
+                  onChange={(v) => update("sessionLength", Number(v))}
                 />
-
-                <div className="grid grid-cols-2 gap-6">
-                  <OptionGrid
-                    label="Jours par semaine"
-                    options={DAYS_OPTIONS}
-                    value={String(form.daysPerWeek)}
-                    onChange={(v) => update("daysPerWeek", Number(v))}
-                  />
-                  <OptionGrid
-                    label="Durée des séances"
-                    options={SESSION_OPTIONS}
-                    value={String(form.sessionLength)}
-                    onChange={(v) => update("sessionLength", Number(v))}
-                  />
-                </div>
-
-                <OptionGrid
-                  label="Équipement disponible"
-                  options={EQUIPMENT_OPTIONS}
-                  value={form.equipment}
-                  onChange={(v) => update("equipment", v)}
-                />
-                <OptionGrid
-                  label="Type de split"
-                  options={SPLIT_OPTIONS}
-                  value={form.split}
-                  onChange={(v) => update("split", v)}
-                />
-
-                <label className="block">
-                  <span className="block text-[10px] font-black tracking-[0.2em] uppercase text-[var(--color-ink-subtle)] mb-2">
-                    Blessures / limitations (optionnel)
-                  </span>
-                  <textarea
-                    value={form.injuries ?? ""}
-                    onChange={(e) => update("injuries", e.target.value || null)}
-                    placeholder="Ex : douleur épaule droite, genou fragile…"
-                    rows={2}
-                    maxLength={500}
-                    className="w-full bg-transparent border border-white/8 px-4 py-3 text-sm text-[var(--color-ink-muted)] placeholder-zinc-600 resize-none focus:outline-none focus:border-[var(--color-accent)]/40 transition-colors"
-                  />
-                </label>
               </div>
+              <OptionCards
+                legend="Matériel disponible"
+                options={EQUIPMENT_OPTIONS}
+                value={form.equipment}
+                onChange={(v) => update("equipment", v)}
+                compact
+              />
+              <OptionCards
+                legend="Organisation de la semaine"
+                options={SPLIT_OPTIONS}
+                value={form.split}
+                onChange={(v) => update("split", v)}
+                compact
+              />
+              <TextArea
+                id="recalibrate-injuries"
+                label="Blessures ou limitations"
+                optional
+                rows={2}
+                value={form.injuries ?? ""}
+                onChange={(v) => update("injuries", v || null)}
+                placeholder="Par exemple : douleur à l'épaule droite"
+              />
+            </div>
 
-              <div className="mt-8 flex gap-3">
-                <button
-                  onClick={onClose}
-                  className="px-6 py-3 text-sm font-bold uppercase tracking-widest border border-white/10 text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:border-white/30 transition-colors"
-                >
-                  Annuler
-                </button>
-                <button
-                  onClick={() => onSubmit(form)}
-                  className="flex-1 flex items-center justify-center gap-2 py-3 font-black text-sm uppercase tracking-widest bg-[var(--color-accent)] text-[var(--color-accent-ink)] hover:bg-[var(--color-accent-strong)] transition-colors"
-                >
-                  <RefreshCcw className="w-4 h-4" aria-hidden="true" />
-                  Générer le nouveau programme
-                </button>
-              </div>
+            <div className="flex gap-3 px-6 sm:px-8 py-4 border-t border-[var(--color-line)] bg-[var(--color-surface)] pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <Button variant="ghost" size="lg" onClick={onClose}>
+                Annuler
+              </Button>
+              <Button size="lg" className="flex-1" onClick={() => onSubmit(form)}>
+                <RefreshCcw className="w-4 h-4" aria-hidden="true" />
+                {changed ? "Créer le nouveau programme" : "Recréer le programme"}
+              </Button>
             </div>
           </motion.div>
         </>

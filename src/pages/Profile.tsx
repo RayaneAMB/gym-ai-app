@@ -1,164 +1,186 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  Calendar,
-  ChevronDown,
-  Dumbbell,
-  RefreshCcw,
-  Target,
-  TrendingUp,
-  Zap,
-} from "lucide-react";
+import { AlertCircle, Info, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 
 import { useAuth } from "../hooks/useAuth";
 import type { DaySchedule, Exercise, TrainingProfile } from "../types";
 import { DEFAULT_PROFILE } from "../lib/labels";
-import { LoadingScreen, Spinner } from "../componentes/ui/LoadingScreen";
+import { DURATION, EASE_OUT, SPRING, rise, slide, stagger } from "../lib/motion";
+import { GeneratingScreen, LoadingScreen, Spinner } from "../componentes/ui/LoadingScreen";
+import { Button } from "../componentes/ui/Button";
 import RecalibrateDrawer from "../componentes/plan/RecalibrateDrawer";
-
-const EASE = [0.22, 1, 0.36, 1] as const;
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 30 },
-  show: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.08, duration: 0.5, ease: EASE },
-  }),
-};
 
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString("fr-FR", {
-    month: "long",
     day: "numeric",
+    month: "long",
     year: "numeric",
   });
 }
 
-function rpeTone(rpe: number) {
-  if (rpe >= 8) return "var(--color-danger)";
-  if (rpe >= 7) return "var(--color-warn)";
-  return "var(--color-ok)";
+function rpeColor(rpe: number) {
+  if (rpe >= 9) return "var(--color-danger)";
+  if (rpe >= 8) return "var(--color-warn)";
+  return "var(--color-accent)";
+}
+
+/** "3-4" → 3. Used only for the session's approximate set count. */
+function leadingNumber(value: string) {
+  const n = parseInt(value, 10);
+  return Number.isFinite(n) ? n : 0;
 }
 
 // ── Exercise row ─────────────────────────────────────────────────────────────
 
 function ExerciseRow({ exercise, index }: { exercise: Exercise; index: number }) {
+  const color = rpeColor(exercise.rpe);
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: index * 0.05 }}
-      className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 py-3 border-b border-white/5 last:border-0"
+    <motion.li
+      variants={rise}
+      className="grid grid-cols-[2rem_1fr] sm:grid-cols-[2.5rem_1fr_auto] gap-x-3 sm:gap-x-6 gap-y-3 py-5 border-b border-[var(--color-line)] last:border-0"
     >
-      <div className="flex-1 min-w-0">
-        <p className="font-bold text-sm text-[var(--color-ink)]">{exercise.name}</p>
+      <span className="pt-0.5 text-[13px] font-semibold tabular text-[var(--color-ink-faint)]">
+        {String(index + 1).padStart(2, "0")}
+      </span>
+
+      <div className="min-w-0">
+        <p className="font-semibold text-[15px] text-[var(--color-ink)] leading-snug">
+          {exercise.name}
+        </p>
         {exercise.notes && (
-          <p className="text-xs text-[var(--color-ink-subtle)] mt-0.5 leading-relaxed">
+          <p className="mt-1 text-[13.5px] text-[var(--color-ink-subtle)] leading-relaxed">
             {exercise.notes}
           </p>
         )}
         {exercise.alternatives?.length ? (
-          <p className="text-[11px] text-[var(--color-ink-faint)] mt-1.5">
-            <span className="uppercase tracking-wider font-bold">Alternatives : </span>
-            {exercise.alternatives.join(" · ")}
+          <p className="mt-2 text-[12.5px] text-[var(--color-ink-faint)] leading-relaxed">
+            Alternatives : {exercise.alternatives.join(", ")}
           </p>
         ) : null}
       </div>
 
-      <dl className="flex gap-4 shrink-0">
-        {(
-          [
-            ["Séries", exercise.sets, "var(--color-accent)"],
-            ["Reps", exercise.reps, "var(--color-ink)"],
-            ["Repos", exercise.rest, "var(--color-ink)"],
-            ["RPE", String(exercise.rpe), rpeTone(exercise.rpe)],
-          ] as const
-        ).map(([label, value, color]) => (
-          <div key={label} className="text-center">
-            <dt className="text-[10px] text-[var(--color-ink-faint)] uppercase tracking-wider">
-              {label}
-            </dt>
-            <dd className="text-sm font-black" style={{ color }}>
-              {value}
-            </dd>
-          </div>
-        ))}
+      <dl className="col-start-2 sm:col-start-3 grid grid-cols-[3rem_3.75rem_4.5rem_3.5rem] gap-x-3 sm:pt-0.5">
+        <div>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">Séries</dt>
+          <dd className="text-[15px] font-semibold tabular text-[var(--color-ink)]">
+            {exercise.sets}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">Reps</dt>
+          <dd className="text-[15px] font-semibold tabular text-[var(--color-ink)]">
+            {exercise.reps}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">Repos</dt>
+          <dd className="text-[15px] font-semibold tabular text-[var(--color-ink-muted)] whitespace-nowrap">
+            {exercise.rest}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11.5px] text-[var(--color-ink-faint)]">RPE</dt>
+          <dd className="flex items-center gap-2">
+            <span className="text-[15px] font-semibold tabular" style={{ color }}>
+              {exercise.rpe}
+            </span>
+            <span
+              aria-hidden="true"
+              className="relative h-1 w-6 rounded-full bg-[var(--color-line-strong)] overflow-hidden"
+            >
+              <motion.span
+                className="absolute inset-y-0 left-0 rounded-full"
+                style={{ background: color }}
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.min(exercise.rpe, 10) * 10}%` }}
+                transition={{ duration: 0.6, ease: EASE_OUT, delay: 0.15 + index * 0.04 }}
+              />
+            </span>
+          </dd>
+        </div>
       </dl>
-    </motion.div>
+    </motion.li>
   );
 }
 
-// ── Day accordion ────────────────────────────────────────────────────────────
+// ── Week tabs ────────────────────────────────────────────────────────────────
 
-function DayPanel({
-  day,
-  index,
-  isOpen,
-  onToggle,
+function DayTabs({
+  days,
+  active,
+  onSelect,
 }: {
-  day: DaySchedule;
-  index: number;
-  isOpen: boolean;
-  onToggle: () => void;
+  days: DaySchedule[];
+  active: number;
+  onSelect: (index: number) => void;
 }) {
-  const panelId = `day-panel-${index}`;
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const next = (active + delta + days.length) % days.length;
+    onSelect(next);
+    refs.current[next]?.focus();
+  }
 
   return (
-    <motion.div
-      custom={index}
-      variants={fadeUp}
-      initial="hidden"
-      animate="show"
-      className="border border-white/8 overflow-hidden bg-white/[0.015]"
+    <div
+      role="tablist"
+      aria-label="Séances de la semaine"
+      onKeyDown={onKeyDown}
+      className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-5 px-5 sm:mx-0 sm:px-0 pb-1"
     >
-      <button
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-        className="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-white/5 transition-colors"
-      >
-        <div className="flex items-center gap-4">
-          <span className="font-display text-xs font-black tracking-widest uppercase text-[var(--color-accent)] w-6 text-center">
-            {String(index + 1).padStart(2, "0")}
-          </span>
-          <div>
-            <p className="font-display text-lg font-black uppercase tracking-tight">{day.day}</p>
-            <p className="text-xs text-[var(--color-ink-subtle)] uppercase tracking-widest">
-              {day.focus}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-[var(--color-ink-faint)]">
-            {day.exercises.length} exercice{day.exercises.length > 1 ? "s" : ""}
-          </span>
-          <motion.div animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
-            <ChevronDown className="w-4 h-4 text-[var(--color-ink-subtle)]" aria-hidden="true" />
-          </motion.div>
-        </div>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            id={panelId}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: EASE }}
-            className="overflow-hidden"
+      {days.map((day, i) => {
+        const isActive = i === active;
+        return (
+          <button
+            key={`${day.day}-${i}`}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            role="tab"
+            id={`day-tab-${i}`}
+            aria-selected={isActive}
+            aria-controls="day-panel"
+            tabIndex={isActive ? 0 : -1}
+            onClick={() => onSelect(i)}
+            className={`relative shrink-0 min-w-[9.5rem] max-w-[14rem] text-left px-4 py-3 rounded-[12px] transition-colors duration-200 ${
+              isActive ? "" : "hover:bg-white/[0.03]"
+            }`}
           >
-            <div className="px-6 pb-4 space-y-3 border-t border-white/5 pt-4">
-              {day.exercises.map((exercise, i) => (
-                <ExerciseRow key={`${exercise.name}-${i}`} exercise={exercise} index={i} />
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+            {isActive && (
+              <motion.span
+                layoutId="day-tab-active"
+                transition={SPRING}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[12px] bg-[var(--color-surface-raised)] border border-[var(--color-line-strong)]"
+              />
+            )}
+            <span className="relative flex items-center gap-2 text-[12px] tabular text-[var(--color-ink-faint)]">
+              <span
+                className={`w-1.5 h-1.5 rounded-full transition-colors duration-200 ${
+                  isActive ? "bg-[var(--color-accent)]" : "bg-[var(--color-line-strong)]"
+                }`}
+              />
+              Séance {i + 1}
+            </span>
+            <span
+              className={`relative block mt-1 text-[15px] font-semibold truncate transition-colors ${
+                isActive ? "text-[var(--color-ink)]" : "text-[var(--color-ink-subtle)]"
+              }`}
+            >
+              {day.day}
+            </span>
+            <span className="relative block text-[12.5px] text-[var(--color-ink-faint)] truncate">
+              {day.focus}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -177,14 +199,12 @@ export default function Profile() {
   } = useAuth();
 
   const [showDrawer, setShowDrawer] = useState(false);
-  const [openDay, setOpenDay] = useState<number | null>(0);
+  const [[activeDay, direction], setDayState] = useState<[number, number]>([0, 1]);
 
   // The plan arrives after the session does. Redirecting on `!plan` before the
   // fetch settled is what used to bounce returning athletes into onboarding.
   if (isDataLoading && !plan) return <LoadingScreen message="Chargement de votre programme…" />;
-  if (isGenerating) {
-    return <LoadingScreen message="Recalibrage en cours. L'IA réécrit votre protocole…" />;
-  }
+  if (isGenerating) return <GeneratingScreen title="Mise à jour de votre programme" />;
   if (!plan) return <Navigate to="/onboarding" replace />;
 
   async function handleRecalibrate(next: TrainingProfile) {
@@ -192,154 +212,189 @@ export default function Profile() {
     try {
       await saveProfile(next);
       await generatePlan();
+      setDayState([0, 1]);
     } catch {
       // `error` from the context drives the banner below.
     }
   }
 
-  const { overview, weeklySchedule, progression } = plan.plan;
+  function selectDay(index: number) {
+    if (index === activeDay) return;
+    setDayState([index, index > activeDay ? 1 : -1]);
+  }
 
-  const stats = [
-    { label: "Objectif", value: overview.goal, icon: Target, color: "#CCFF00" },
-    { label: "Fréquence", value: overview.frequency, icon: Calendar, color: "#00FFCC" },
-    { label: "Split", value: overview.split, icon: Dumbbell, color: "#FF6B35" },
-    { label: "Version", value: `V${plan.version}`, icon: TrendingUp, color: "#C084FC" },
+  const { overview, weeklySchedule, progression } = plan.plan;
+  const dayIndex = Math.min(activeDay, Math.max(weeklySchedule.length - 1, 0));
+  const day = weeklySchedule[dayIndex];
+  const totalSets = day ? day.exercises.reduce((sum, e) => sum + leadingNumber(e.sets), 0) : 0;
+
+  const summary = [
+    { label: "Objectif", value: overview.goal },
+    { label: "Fréquence", value: overview.frequency },
+    { label: "Organisation", value: overview.split },
+    { label: "Séances", value: `${weeklySchedule.length} par semaine` },
   ];
 
   return (
-    <div
-      className="min-h-screen pb-20 text-[var(--color-ink)] bg-noise"
-      style={{
-        background:
-          "radial-gradient(ellipse 80% 60% at 50% -10%, #1a2a0a 0%, var(--color-bg) 60%)",
-      }}
-    >
-      <div className="relative z-10 max-w-5xl mx-auto px-6 pt-28">
-        <motion.header
-          initial={{ opacity: 0, y: -24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: EASE }}
-          className="mb-14"
-        >
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div>
-              <p className="text-xs font-bold tracking-[0.3em] uppercase text-[var(--color-accent)] mb-3">
-                Programme généré par IA
-              </p>
-              <h1 className="font-display text-6xl md:text-8xl font-black uppercase leading-none tracking-tighter">
-                Athlete
-                <br />
-                <span className="text-stroke-accent">Protocol</span>
-              </h1>
-              <p className="text-[var(--color-ink-subtle)] text-sm mt-4">
-                Créé le {formatDate(plan.created_at)} · Version {plan.version}
-              </p>
-            </div>
+    <div className="relative min-h-[100dvh] pb-24">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-[480px] bg-[radial-gradient(ellipse_60%_80%_at_70%_-20%,rgb(204_255_0/0.07),transparent_70%)] pointer-events-none"
+      />
 
-            <button
-              onClick={() => setShowDrawer(true)}
-              className="flex items-center justify-center gap-2 px-6 py-3 font-display font-bold text-sm uppercase tracking-widest border-2 border-[var(--color-accent)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-[var(--color-accent-ink)] transition-colors"
-            >
-              <RefreshCcw className="w-4 h-4" aria-hidden="true" />
-              Recalibrer
-            </button>
+      <motion.div
+        variants={stagger(0.07)}
+        initial="hidden"
+        animate="show"
+        className="relative max-w-6xl mx-auto px-5 sm:px-8 pt-28 sm:pt-32"
+      >
+        {/* Header */}
+        <motion.header
+          variants={rise}
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10"
+        >
+          <div>
+            <p className="text-[13px] text-[var(--color-ink-subtle)] mb-3 tabular">
+              Version {plan.version}, créée le {formatDate(plan.created_at)}
+            </p>
+            <h1 className="type-display text-[clamp(2.5rem,6vw,4.25rem)]">Votre programme</h1>
           </div>
+          <Button variant="secondary" onClick={() => setShowDrawer(true)} className="self-start sm:self-auto">
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+            Ajuster le programme
+          </Button>
         </motion.header>
 
-        {error && (
-          <div
-            role="alert"
-            className="mb-8 flex items-start justify-between gap-4 px-4 py-3 border border-red-500/20 bg-red-500/10 text-[var(--color-danger)] text-sm"
-          >
-            <span>{error}</span>
-            <button
-              onClick={clearError}
-              className="shrink-0 text-xs uppercase tracking-wider font-bold hover:underline"
-            >
-              Fermer
-            </button>
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-12">
-          {stats.map((stat, i) => (
+        <AnimatePresence>
+          {error && (
             <motion.div
-              key={stat.label}
-              custom={i}
-              variants={fadeUp}
-              initial="hidden"
-              animate="show"
-              className="group relative p-5 border border-white/8 rounded-sm overflow-hidden bg-white/[0.02]"
+              role="alert"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: DURATION.base, ease: EASE_OUT }}
+              className="overflow-hidden"
             >
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                style={{
-                  background: `radial-gradient(circle at 50% 50%, ${stat.color}10 0%, transparent 70%)`,
-                }}
-              />
-              <stat.icon className="w-5 h-5 mb-4" style={{ color: stat.color }} aria-hidden="true" />
-              <p className="text-[10px] font-bold tracking-[0.25em] uppercase text-[var(--color-ink-subtle)] mb-1">
-                {stat.label}
-              </p>
-              <p className="text-sm font-bold leading-tight line-clamp-2">{stat.value}</p>
+              <div className="mb-8 flex items-start gap-3 px-4 py-3 rounded-[12px] bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/25 text-[var(--color-danger)] text-[14px]">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="flex-1">{error}</span>
+                <button
+                  onClick={clearError}
+                  aria-label="Masquer le message"
+                  className="-m-1 p-1 rounded-md hover:bg-white/5"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Summary */}
+        <motion.dl
+          variants={rise}
+          className="grid grid-cols-2 lg:grid-cols-4 rounded-[var(--radius-panel)] border border-[var(--color-line)] bg-[var(--color-surface)] mb-6 overflow-hidden"
+        >
+          {summary.map((item, i) => (
+            <div
+              key={item.label}
+              className={`px-5 py-4 border-[var(--color-line)] ${i % 2 === 1 ? "border-l" : ""} ${
+                i >= 2 ? "border-t lg:border-t-0" : ""
+              } ${i === 2 ? "lg:border-l" : ""}`}
+            >
+              <dt className="text-[12.5px] text-[var(--color-ink-subtle)] mb-1">{item.label}</dt>
+              <dd className="text-[15px] font-semibold leading-snug line-clamp-2">{item.value}</dd>
+            </div>
           ))}
-        </div>
+        </motion.dl>
 
         {overview.notes && (
-          <motion.section
-            custom={4}
-            variants={fadeUp}
-            initial="hidden"
-            animate="show"
-            className="mb-12 p-6 border-l-2 border-[var(--color-accent)] bg-[var(--color-accent)]/5"
+          <motion.aside
+            variants={rise}
+            className="flex gap-3 px-5 py-4 mb-14 rounded-[var(--radius-panel)] bg-[var(--color-accent-soft)] border border-[var(--color-accent)]/15"
           >
-            <div className="flex items-center gap-2 mb-2">
-              <Zap className="w-4 h-4 text-[var(--color-accent)]" aria-hidden="true" />
-              <h2 className="text-xs font-bold tracking-widest uppercase text-[var(--color-accent)]">
-                Notes du programme
-              </h2>
-            </div>
-            <p className="text-[var(--color-ink-muted)] text-sm leading-relaxed">
+            <Info className="w-4 h-4 mt-1 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+            <p className="text-[14.5px] text-[var(--color-ink-muted)] leading-relaxed">
               {overview.notes}
             </p>
-          </motion.section>
+          </motion.aside>
         )}
 
-        <motion.section custom={5} variants={fadeUp} initial="hidden" animate="show">
-          <h2 className="font-display text-2xl font-black uppercase tracking-tight mb-6">
-            Programme hebdomadaire
-          </h2>
-          <div className="space-y-2">
-            {weeklySchedule.map((day, i) => (
-              <DayPanel
-                key={`${day.day}-${i}`}
-                day={day}
-                index={i}
-                isOpen={openDay === i}
-                onToggle={() => setOpenDay(openDay === i ? null : i)}
-              />
-            ))}
+        {/* Week */}
+        <motion.section variants={rise} aria-labelledby="week-title">
+          <div className="flex items-baseline justify-between gap-4 mb-4">
+            <h2
+              id="week-title"
+              className="text-[22px] font-[800] tracking-[-0.02em] [font-stretch:112%]"
+            >
+              Votre semaine
+            </h2>
+            <p className="hidden sm:block text-[13px] text-[var(--color-ink-faint)]">
+              Utilisez les flèches ← → pour changer de séance
+            </p>
           </div>
+
+          <DayTabs days={weeklySchedule} active={dayIndex} onSelect={selectDay} />
+
+          {day && (
+            <div
+              id="day-panel"
+              role="tabpanel"
+              aria-labelledby={`day-tab-${dayIndex}`}
+              className="mt-3 rounded-[var(--radius-panel)] border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden"
+            >
+              <AnimatePresence mode="wait" custom={direction} initial={false}>
+                <motion.div
+                  key={dayIndex}
+                  custom={direction}
+                  variants={slide}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-5 sm:px-7 pt-6 pb-5 border-b border-[var(--color-line)]">
+                    <div>
+                      <h3 className="text-[24px] font-[800] tracking-[-0.025em] [font-stretch:112%] leading-tight">
+                        {day.day}
+                      </h3>
+                      <p className="mt-1 text-[14px] text-[var(--color-ink-subtle)]">{day.focus}</p>
+                    </div>
+                    <p className="text-[13px] text-[var(--color-ink-faint)] tabular">
+                      {day.exercises.length} exercice{day.exercises.length > 1 ? "s" : ""}
+                      {totalSets > 0 && `, environ ${totalSets} séries`}
+                    </p>
+                  </div>
+
+                  <motion.ol
+                    variants={stagger(0.04, 0.05)}
+                    initial="hidden"
+                    animate="show"
+                    className="px-5 sm:px-7"
+                  >
+                    {day.exercises.map((exercise, i) => (
+                      <ExerciseRow key={`${exercise.name}-${i}`} exercise={exercise} index={i} />
+                    ))}
+                  </motion.ol>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          )}
         </motion.section>
 
         {progression && (
           <motion.section
-            custom={6}
-            variants={fadeUp}
-            initial="hidden"
-            animate="show"
-            className="mt-8 p-6 border border-white/8 relative overflow-hidden bg-white/[0.015]"
+            variants={rise}
+            aria-labelledby="progression-title"
+            className="mt-14 grid md:grid-cols-[16rem_1fr] gap-4 md:gap-10 pt-10 border-t border-[var(--color-line)]"
           >
-            <div
-              aria-hidden="true"
-              className="absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-20 bg-[var(--color-accent)] translate-x-[30%] -translate-y-[30%]"
-            />
-            <h2 className="text-xs font-bold tracking-widest uppercase text-[var(--color-accent)] mb-3">
-              Stratégie de progression
+            <h2
+              id="progression-title"
+              className="flex items-center gap-2.5 text-[18px] font-[800] tracking-[-0.02em] [font-stretch:110%]"
+            >
+              <TrendingUp className="w-5 h-5 text-[var(--color-accent)]" aria-hidden="true" />
+              Progression
             </h2>
-            <p className="text-[var(--color-ink-muted)] text-sm leading-relaxed relative z-10">
+            <p className="text-[15px] text-[var(--color-ink-muted)] leading-[1.7] max-w-[65ch]">
               {progression}
             </p>
           </motion.section>
@@ -350,7 +405,7 @@ export default function Profile() {
             <Spinner />
           </div>
         )}
-      </div>
+      </motion.div>
 
       <RecalibrateDrawer
         open={showDrawer}

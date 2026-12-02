@@ -1,9 +1,10 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Shield, User } from "lucide-react";
 import { AccountView, NeonAuthUIProvider } from "@neondatabase/neon-js/auth/react";
 
 import { authClient } from "../lib/auth";
+import { SPRING, rise, stagger } from "../lib/motion";
 
 const TABS = [
   { id: "settings", label: "Profil", icon: User },
@@ -18,35 +19,36 @@ export default function Account() {
   const active = TABS.some((t) => t.id === pathname) ? pathname! : "settings";
 
   return (
-    <div className="min-h-screen pt-24 pb-12 px-6 selection:bg-[var(--color-accent)] selection:text-[var(--color-accent-ink)]">
+    <div className="min-h-[100dvh] pt-28 sm:pt-32 pb-20 px-5 sm:px-8">
       {/*
-        Neon's account UI now picks up the Volt palette from the shadcn-style
-        tokens declared in index.css, so no colour overrides are needed here.
-        The only thing left to suppress is its built-in tab bar, which the
-        sidebar below replaces.
+        Neon's account UI picks up the Volt palette from the shadcn-style tokens
+        declared in index.css. Its built-in tab bar is hidden because the
+        sidebar below replaces it.
       */}
       <style>{`.neon-account nav { display: none !important; }`}</style>
 
-      <div className="max-w-6xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="flex items-center gap-4 mb-10"
-        >
-          <button
-            onClick={() => navigate("/profile")}
-            aria-label="Retour au programme"
-            className="p-2 hover:bg-white/5 rounded-full transition-colors text-[var(--color-accent)]"
+      <motion.div
+        variants={stagger(0.07)}
+        initial="hidden"
+        animate="show"
+        className="max-w-5xl mx-auto"
+      >
+        <motion.div variants={rise} className="mb-10">
+          <Link
+            to="/profile"
+            className="inline-flex items-center gap-2 h-8 -ml-2 px-2 rounded-lg text-[13px] text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:bg-white/[0.04] transition-colors mb-4"
           >
-            <ArrowLeft className="w-6 h-6" aria-hidden="true" />
-          </button>
-          <h1 className="font-display text-4xl font-black uppercase tracking-tighter">
-            Athlete <span className="text-[var(--color-accent)]">Settings</span>
-          </h1>
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            Retour au programme
+          </Link>
+          <h1 className="type-display text-[clamp(2.25rem,5vw,3.5rem)]">Paramètres du compte</h1>
         </motion.div>
 
-        <div className="flex flex-col md:flex-row gap-8">
-          <nav className="w-full md:w-64 space-y-2" aria-label="Sections du compte">
+        <motion.div variants={rise} className="flex flex-col md:flex-row gap-6 md:gap-10">
+          <nav
+            className="flex md:flex-col gap-1 md:w-56 shrink-0"
+            aria-label="Sections du compte"
+          >
             {TABS.map((tab) => {
               const isActive = active === tab.id;
               return (
@@ -54,27 +56,37 @@ export default function Account() {
                   key={tab.id}
                   onClick={() => navigate(`/account/${tab.id}`)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`w-full flex items-center gap-4 px-6 py-4 rounded-xl font-bold uppercase tracking-widest text-sm transition-colors
-                    ${
-                      isActive
-                        ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[0_0_20px_rgba(204,255,0,0.2)]"
-                        : "text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:bg-white/5"
-                    }`}
+                  className={`relative flex items-center gap-3 h-11 px-4 rounded-[10px] text-sm font-medium transition-colors ${
+                    isActive
+                      ? "text-[var(--color-ink)]"
+                      : "text-[var(--color-ink-subtle)] hover:text-[var(--color-ink)] hover:bg-white/[0.03]"
+                  }`}
                 >
-                  <tab.icon className="w-5 h-5" aria-hidden="true" />
-                  {tab.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="account-tab"
+                      transition={SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[10px] bg-[var(--color-surface-raised)] border border-[var(--color-line-strong)]"
+                    />
+                  )}
+                  <tab.icon
+                    className={`relative w-4 h-4 ${isActive ? "text-[var(--color-accent)]" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span className="relative">{tab.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          <div className="flex-1 bg-[var(--color-surface-raised)] border border-white/5 rounded-2xl overflow-hidden neon-account p-8 shadow-2xl">
+          <div className="flex-1 min-w-0 rounded-[var(--radius-panel)] border border-[var(--color-line)] bg-[var(--color-surface)] neon-account p-5 sm:p-8">
             <NeonAuthUIProvider authClient={authClient}>
               <AccountView pathname={active} />
             </NeonAuthUIProvider>
           </div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     </div>
   );
 }

@@ -4,31 +4,40 @@
 /*
  * Design tokens — "Volt Performance".
  *
- * Everything visual routes through these. Pages used to hardcode #CCFF00 while
- * the theme declared a different green (#a3e635), so the landing page and the
- * dashboard did not look like the same product.
+ * One variable family (Archivo) carries the whole voice: expanded and heavy for
+ * display, normal width for reading, tabular figures for training data. Volt is
+ * a signal colour — calls to action, the active state, effort — never a fill
+ * for whole surfaces.
  */
 @theme {
-  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Oswald", "DM Sans", system-ui, sans-serif;
+  --font-sans: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-bg: #09090b;
-  --color-surface: #111113;
-  --color-surface-raised: #18181b;
-  --color-line: #1e1e22;
+  --color-bg: #0a0a0c;
+  --color-surface: #121215;
+  --color-surface-raised: #18181c;
+  --color-surface-hover: #1f1f24;
+  --color-line: #232328;
+  --color-line-strong: #34343b;
 
-  --color-ink: #fafafa;
-  --color-ink-muted: #a1a1aa;
-  --color-ink-subtle: #71717a;
-  --color-ink-faint: #52525b;
+  --color-ink: #f4f4f5;
+  --color-ink-muted: #b4b4bc;
+  --color-ink-subtle: #85858f;
+  --color-ink-faint: #5c5c66;
 
   --color-accent: #ccff00;
   --color-accent-strong: #b8e600;
-  --color-accent-ink: #09090b;
+  --color-accent-soft: rgb(204 255 0 / 0.1);
+  --color-accent-ink: #0a0a0c;
 
-  --color-danger: #f87171;
-  --color-warn: #fbbf24;
-  --color-ok: #34d399;
+  --color-danger: #ff6b6b;
+  --color-warn: #ffc24b;
+  --color-ok: #4ade80;
+
+  --radius-control: 10px;
+  --radius-panel: 16px;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Kept as aliases so older markup keeps rendering correctly. */
   --color-background: var(--color-bg);
@@ -43,29 +52,29 @@
  * Neon Auth's UI resolves its own --neon-* tokens from these shadcn-style
  * names, falling back to a stock grey palette when they are unset. Defining
  * them puts the sign-in, sign-up and account screens on the Volt palette
- * through the library's intended theming hook, instead of the page-level
- * `!important` overrides this app used to carry.
+ * through the library's intended theming hook.
  */
 :root,
 .dark {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #18181b;
-  --card-foreground: #fafafa;
-  --popover: #18181b;
-  --popover-foreground: #fafafa;
+  --background: #0a0a0c;
+  --foreground: #f4f4f5;
+  --card: #121215;
+  --card-foreground: #f4f4f5;
+  --popover: #18181c;
+  --popover-foreground: #f4f4f5;
   --primary: #ccff00;
-  --primary-foreground: #09090b;
-  --secondary: #27272a;
-  --secondary-foreground: #fafafa;
-  --muted: #18181b;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
-  --accent-foreground: #fafafa;
-  --destructive: #f87171;
-  --border: #27272a;
-  --input: #27272a;
+  --primary-foreground: #0a0a0c;
+  --secondary: #1f1f24;
+  --secondary-foreground: #f4f4f5;
+  --muted: #18181c;
+  --muted-foreground: #85858f;
+  --accent: #1f1f24;
+  --accent-foreground: #f4f4f5;
+  --destructive: #ff6b6b;
+  --border: #232328;
+  --input: #232328;
   --ring: #ccff00;
+  --radius: 10px;
 }
 
 @layer base {
@@ -74,6 +83,8 @@
     background-color: var(--color-bg);
     color: var(--color-ink);
     -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -85,10 +96,19 @@
        the app's text never depends on which stylesheet loads last. */
     background-color: var(--color-bg);
     color: var(--color-ink);
+    font-size: 15px;
+    line-height: 1.6;
   }
 
-  h1, h2, h3 {
+  h1,
+  h2,
+  h3 {
     font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   ::selection {
@@ -99,13 +119,13 @@
   /* A visible focus ring is the only way this app is keyboard-navigable. */
   :focus-visible {
     outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-    border-radius: 2px;
+    outline-offset: 3px;
+    border-radius: 6px;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-line) transparent;
+    scrollbar-color: var(--color-line-strong) transparent;
   }
 
   /* Override Neon Auth's skeleton colours to match the dark theme. */
@@ -116,26 +136,51 @@
 }
 
 @layer utilities {
-  /* Film-grain overlay. Was pasted inline as a data URI in the dashboard. */
-  .bg-noise::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    opacity: 0.03;
-    pointer-events: none;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Expanded, heavy display cut — the brand's headline voice. */
+  .type-display {
+    font-family: var(--font-display);
+    font-stretch: 125%;
+    font-weight: 850;
+    letter-spacing: -0.035em;
+    line-height: 0.92;
   }
 
-  .text-stroke-accent {
-    color: transparent;
-    -webkit-text-stroke: 2px var(--color-accent);
+  /* Condensed cut for dense, sporty labels and big figures. */
+  .type-condensed {
+    font-stretch: 75%;
+    letter-spacing: -0.01em;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Faint engineering grid behind hero areas — structure, not decoration. */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 30%, transparent 75%);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
   }
 }
 
 /*
- * This app leans hard on motion. Honour the OS setting instead of making
- * people who get motion sick sit through it.
+ * Framer Motion respects this through <MotionConfig reducedMotion="user">;
+ * this covers plain CSS transitions and keyframes.
  */
 @media (prefers-reduced-motion: reduce) {
   *,

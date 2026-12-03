@@ -187,6 +187,23 @@ describe("API", () => {
     expect(ok.headers["access-control-allow-origin"]).toBe("https://gymai.example");
   });
 
+  it("allows a page served from the API's own domain, whichever it is", async () => {
+    const { app } = setup();
+    const same = await request(app)
+      .get("/health")
+      .set("x-forwarded-host", "gym-ai-other.vercel.app")
+      .set("origin", "https://gym-ai-other.vercel.app");
+    expect(same.status).toBe(200);
+    expect(same.headers["access-control-allow-origin"]).toBe("https://gym-ai-other.vercel.app");
+
+    const foreign = await request(app)
+      .get("/health")
+      .set("x-forwarded-host", "gym-ai-other.vercel.app")
+      .set("origin", "https://evil.example");
+    expect(foreign.status).toBe(403);
+    expect(foreign.body.code).toBe("ORIGIN_NOT_ALLOWED");
+  });
+
   it("answers malformed JSON with a 400, not a 500", async () => {
     const { app } = setup();
     const res = await request(app)

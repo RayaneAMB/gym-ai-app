@@ -369,6 +369,7 @@ const fr = {
     GENERATION_FAILED: "La création du programme a échoué.",
     DELETE_FAILED: "La suppression a échoué.",
     DOWNLOAD_FAILED: "Le téléchargement a échoué. Réessayez dans un instant.",
+    ORIGIN_NOT_ALLOWED: "Cette adresse du site n'est pas autorisée à utiliser l'API. Ouvrez le site depuis son adresse principale.",
     INTERNAL: "Erreur interne du serveur. Réessayez.",
   },
 

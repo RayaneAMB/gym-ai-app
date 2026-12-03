@@ -7,6 +7,7 @@ import type { AccountService } from "./auth/accounts.js";
 import type { AiService } from "./ai/index.js";
 import type { Repository } from "./db/index.js";
 import { requireAuth } from "./http/auth.js";
+import { requestHost } from "./http/origin.js";
 import { authRoutes, type AuthRouteDeps } from "./http/authRoutes.js";
 import { accountRoutes, planRoutes, profileRoutes } from "./http/routes.js";
 import { log } from "./lib/logger.js";
@@ -41,6 +42,16 @@ function isLocalhost(origin: string): boolean {
   }
 }
 
+/** True when the Origin header names the host the request was sent to. */
+function isSameHost(origin: string, host: string | undefined): boolean {
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 /** Built from injected dependencies so tests can run it with fakes. */
 export function createApp(deps: AppDeps) {
   const app = express();
@@ -59,19 +70,22 @@ export function createApp(deps: AppDeps) {
   });
 
   app.use(
-    cors({
-      origin(origin, callback) {
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+      const allowed =
         // Same-origin requests and server-to-server calls carry no Origin.
-        if (!origin) return callback(null, true);
-        const normalized = origin.replace(/\/+$/, "");
-        if (deps.allowedOrigins.includes(normalized)) return callback(null, true);
-        if (!deps.isProduction && isLocalhost(normalized)) return callback(null, true);
+        !origin ||
+        deps.allowedOrigins.includes(origin.replace(/\/+$/, "")) ||
+        // The site and the API share a domain on Vercel, whichever of the
+        // project's domains is used: a page on that domain is always allowed.
+        isSameHost(origin, requestHost(req.headers)) ||
+        (!deps.isProduction && isLocalhost(origin));
+      if (!allowed) {
         log.warn("Blocked a cross-origin request", { origin });
         return callback(new CorsError());
-      },
+      }
       // Session cookies travel with requests from the allowed origins.
-      credentials: true,
-      maxAge: 600,
+      callback(null, { origin: true, credentials: true, maxAge: 600 });
     }),
   );
   // /api/health is the same check, reachable through the Vercel /api route.

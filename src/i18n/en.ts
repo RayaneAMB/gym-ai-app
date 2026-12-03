@@ -359,6 +359,7 @@ const en: Dict = {
     GENERATION_FAILED: "Program creation failed.",
     DELETE_FAILED: "Deletion failed.",
     DOWNLOAD_FAILED: "Download failed. Try again in a moment.",
+    ORIGIN_NOT_ALLOWED: "This address of the site is not allowed to use the API. Open the site from its main address.",
     INTERNAL: "Internal server error. Try again.",
   },
 

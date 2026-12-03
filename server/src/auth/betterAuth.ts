@@ -6,6 +6,7 @@ import type { Pool } from "pg";
 import type { Locale } from "../domain/locale.js";
 import type { Mailer } from "../mail/index.js";
 import { confirmEmail, resetPasswordEmail } from "../mail/templates.js";
+import { requestOrigin } from "../http/origin.js";
 
 /**
  * What an e-mail-sending request carries down into Better Auth's callbacks:
@@ -61,7 +62,12 @@ export function createAuth({ pool, secret, baseURL, trustedOrigins, mailer }: Au
     secret,
     baseURL,
     basePath: "/api/auth",
-    trustedOrigins,
+    // The configured origins, plus the domain the request was sent to: on
+    // Vercel the site and the API share it, whichever project domain is used.
+    trustedOrigins: (request) => {
+      const own = request ? requestOrigin(request.headers) : undefined;
+      return own ? [...trustedOrigins, own] : trustedOrigins;
+    },
     telemetry: { enabled: false },
 
     emailAndPassword: {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install && npm --prefix server install",
+  "installCommand": "npm install --include=dev && npm --prefix server install --include=dev",
   "buildCommand": "npm run build && npm run db:migrate",
   "outputDirectory": "dist",
   "functions": {

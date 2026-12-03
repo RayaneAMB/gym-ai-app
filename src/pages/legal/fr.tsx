@@ -135,7 +135,7 @@ const PRIVACY: Section[] = [
               ? "Le service utilise l'offre payante de l'API Gemini, dans laquelle Google s'engage à ne pas utiliser ces contenus pour améliorer ses produits."
               : "Le service utilise actuellement l'offre gratuite de l'API Gemini : selon les conditions de Google, ces contenus peuvent être utilisés pour améliorer ses produits et être relus par des personnes."}
           </li>
-          <li><strong>Brevo</strong> : envoi des e-mails d'inscription et de réinitialisation (reçoit votre adresse e-mail).</li>
+          <li><strong>Google (Gmail), Google Ireland Limited</strong> : envoi des e-mails d'inscription et de réinitialisation depuis l'adresse de contact du service (reçoit votre adresse e-mail et le contenu de ces e-mails).</li>
           <li><strong>Vercel</strong> : hébergement du site et de l'API, par lequel transitent vos requêtes.</li>
         </UL>
       </>

@@ -1,3 +1,4 @@
+import nodemailer from "nodemailer";
 import type { Config } from "../config.js";
 import { log } from "../lib/logger.js";
 
@@ -9,17 +10,42 @@ export interface Mail {
 }
 
 export interface Mailer {
-  /** "brevo", "mailpit" or "console": shown at startup. */
+  /** "smtp", "brevo", "mailpit" or "console": shown at startup. */
   name: string;
   send(mail: Mail): Promise<void>;
 }
 
 /**
- * Brevo in production, the local Mailpit inbox in development, and the console
- * as a last resort, so sign-up always works on a laptop.
+ * In production: an SMTP account (Gmail with an app password, for instance) or
+ * Brevo. In development: the local Mailpit inbox, and the console as a last
+ * resort, so sign-up always works on a laptop.
  */
 export function createMailer(config: Config, fetchImpl: typeof fetch = fetch): Mailer {
   const from = { email: config.MAIL_FROM_EMAIL, name: config.MAIL_FROM_NAME };
+
+  if (config.SMTP_USER && config.SMTP_PASS) {
+    const transport = nodemailer.createTransport({
+      host: config.SMTP_HOST,
+      port: config.SMTP_PORT,
+      // 465 is TLS from the start; other ports upgrade with STARTTLS.
+      secure: config.SMTP_PORT === 465,
+      auth: { user: config.SMTP_USER, pass: config.SMTP_PASS },
+      connectionTimeout: 10_000,
+      socketTimeout: 20_000,
+    });
+    return {
+      name: "smtp",
+      async send(mail) {
+        await transport.sendMail({
+          from: { address: from.email, name: from.name },
+          to: mail.to,
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+        });
+      },
+    };
+  }
 
   if (config.BREVO_API_KEY) {
     const apiKey = config.BREVO_API_KEY;

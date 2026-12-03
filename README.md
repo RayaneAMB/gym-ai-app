@@ -23,7 +23,7 @@ séance par séance, pendant qu'elle est écrite. En français et en anglais.
 │   │   ├── auth/           # Better Auth : comptes, sessions, e-mails
 │   │   ├── db/             # requêtes Postgres, migrations
 │   │   ├── http/           # routes, sessions, limites
-│   │   ├── mail/           # Brevo / Mailpit, modèles d'e-mails FR et EN
+│   │   ├── mail/           # Gmail (SMTP) / Mailpit, modèles d'e-mails FR et EN
 │   │   ├── bootstrap.ts    # assemblage, partagé par le serveur local et Vercel
 │   │   └── vercel.ts       # entrée de la fonction
 │   └── test/               # Vitest
@@ -38,7 +38,7 @@ séance par séance, pendant qu'elle est écrite. En français et en anglais.
 | Base          | PostgreSQL : **Neon** en production, Docker en local             |
 | Comptes       | **Better Auth** dans l'API, sessions par cookie HTTP-only        |
 | IA            | **Google Gemini** (point d'accès compatible OpenAI)              |
-| E-mails       | **Brevo** en production, **Mailpit** en local                    |
+| E-mails       | **Gmail** (SMTP) en production, **Mailpit** en local             |
 | Qualité       | Zod, Vitest, Supertest, ESLint                                   |
 
 Un seul domaine, une seule base : le site, l'API et les comptes vivent sur Vercel et Neon.
@@ -88,7 +88,7 @@ même flux que l'IA réelle et dans la langue de l'utilisateur. Ces programmes p
 - **Mot de passe oublié** : lien valable une heure ; la réinitialisation déconnecte tous les
   appareils. Changer de mot de passe depuis le compte déconnecte les autres appareils.
 - **Tous les e-mails passent par l'API** et ses limites : **300 par jour** pour tout le site
-  (offre gratuite de Brevo) et **8 demandes par adresse IP et par jour**, remise à zéro à minuit
+  (Gmail en autorise 500) et **8 demandes par adresse IP et par jour**, remise à zéro à minuit
   (heure de Paris). Les points d'accès de Better Auth qui enverraient des e-mails sont désactivés,
   pour qu'on ne puisse pas contourner ces limites.
 - **Connexion** limitée à 10 tentatives par minute et par IP.
@@ -102,8 +102,8 @@ même flux que l'IA réelle et dans la langue de l'utilisateur. Ces programmes p
 | `DATABASE_URL_UNPOOLED`   | Facultatif : connexion directe, utilisée pour les migrations.       |
 | `BETTER_AUTH_SECRET`      | Signe les sessions (32 caractères minimum).                        |
 | `APP_URL`                 | URL du site (liens des e-mails). Détectée automatiquement sur Vercel. |
-| `BREVO_API_KEY`           | Envoi des e-mails. Obligatoire en production.                      |
-| `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` | Expéditeur, vérifié dans Brevo.                          |
+| `SMTP_USER`, `SMTP_PASS`  | Compte Gmail et mot de passe d'application. Obligatoires en production (ou `BREVO_API_KEY`). |
+| `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` | Expéditeur. Par défaut : l'adresse de `SMTP_USER`.     |
 | `AI_API_KEY`              | Clé Gemini. Vide = mode démo. Obligatoire en production.           |
 | `AI_BASE_URL`, `AI_MODELS`| Fournisseur compatible OpenAI et modèles essayés dans l'ordre.     |
 | `EMAIL_DAILY_LIMIT`, `EMAIL_IP_DAILY_LIMIT` | 300 et 8 par défaut.                             |
@@ -137,16 +137,17 @@ chaque déploiement Vercel). Les profils et programmes référencent la table `u
 ses programmes. Les blessures ne peuvent pas être enregistrées sans un consentement daté : la
 base le refuse.
 
-## 🚢 Déploiement (Vercel + Neon + Brevo)
+## 🚢 Déploiement (Vercel + Neon + Gmail)
 
 1. **Neon** — dans le projet (région Europe recommandée), copiez la chaîne de connexion
    **« Pooled »**. Les migrations créent les tables au premier déploiement ; les anciennes tables
    éventuelles ne sont pas touchées.
-2. **Brevo** — créez une clé API et vérifiez l'adresse d'expédition (idéalement sur votre domaine).
+2. **Gmail** — activez la validation en deux étapes du compte, puis créez un mot de passe
+   d'application sur https://myaccount.google.com/apppasswords.
 3. **Vercel** — importez le dépôt sans changer les réglages : `vercel.json` définit
    l'installation, le build, les migrations, la fonction `api/index.js` (150 s maximum, pour le
    streaming) et les redirections. Ajoutez les variables :
-   `DATABASE_URL`, `BETTER_AUTH_SECRET`, `AI_API_KEY`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`,
+   `DATABASE_URL`, `BETTER_AUTH_SECRET`, `AI_API_KEY`, `SMTP_USER`, `SMTP_PASS`,
    `NODE_ENV=production` (et `DATABASE_URL_UNPOOLED` si vous ne passez pas par l'intégration Neon
    de Vercel, qui la fournit). Avec un domaine personnalisé, ajoutez aussi `APP_URL`.
 

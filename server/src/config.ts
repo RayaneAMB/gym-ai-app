@@ -49,7 +49,19 @@ const schema = z.object({
   /** Public URL of the site: links in e-mails point there, and session cookies belong to it. */
   APP_URL: url.default("http://localhost:5180"),
 
-  /** Brevo API key (transactional e-mails). Without it, see MAILPIT_URL. */
+  /**
+   * SMTP account that sends the e-mails. With Gmail: the address in SMTP_USER
+   * and an app password (Google account → Security → App passwords) in SMTP_PASS.
+   */
+  SMTP_HOST: z.string().trim().default("smtp.gmail.com"),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: optionalText,
+  /** App passwords are shown with spaces ("abcd efgh ..."): they are removed. */
+  SMTP_PASS: z
+    .string()
+    .optional()
+    .transform((v) => v?.replace(/\s+/g, "") || undefined),
+  /** Brevo API key, an alternative to SMTP. Without either, see MAILPIT_URL. */
   BREVO_API_KEY: optionalText,
   /** Local Mailpit inbox (`npm run db:start`), used in development when there is no Brevo key. */
   MAILPIT_URL: optionalText,
@@ -101,8 +113,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     config.APP_URL = `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
   }
 
-  if (isProduction && !config.BREVO_API_KEY) {
-    throw new Error("Configuration invalide : BREVO_API_KEY est obligatoire en production.");
+  // Gmail only sends from the signed-in address: use it unless told otherwise.
+  if (config.SMTP_USER && !env.MAIL_FROM_EMAIL?.trim()) {
+    config.MAIL_FROM_EMAIL = config.SMTP_USER;
+  }
+
+  if (Boolean(config.SMTP_USER) !== Boolean(config.SMTP_PASS)) {
+    throw new Error("Configuration invalide : SMTP_USER et SMTP_PASS vont ensemble.");
+  }
+
+  if (isProduction && !config.SMTP_USER && !config.BREVO_API_KEY) {
+    throw new Error(
+      "Configuration invalide : en production, renseignez SMTP_USER et SMTP_PASS (Gmail) ou BREVO_API_KEY.",
+    );
   }
 
   if (isProduction && !config.AI_API_KEY) {

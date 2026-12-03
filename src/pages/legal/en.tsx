@@ -147,7 +147,7 @@ const PRIVACY: Section[] = [
               ? "The service uses the paid tier of the Gemini API, under which Google commits not to use this content to improve its products."
               : "The service currently uses the free tier of the Gemini API: under Google's terms, this content may be used to improve its products and be reviewed by people."}
           </li>
-          <li><strong>Brevo</strong>: sends the sign-up and password-reset emails (receives your email address).</li>
+          <li><strong>Google (Gmail), Google Ireland Limited</strong>: sends the sign-up and password-reset emails from the service's contact address (receives your email address and the content of these emails).</li>
           <li><strong>Vercel</strong>: hosts the website and the API; your requests go through it.</li>
         </UL>
       </>
